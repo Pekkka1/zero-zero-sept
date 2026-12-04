@@ -57,6 +57,7 @@ create table public.matches(
   perks1 text[] not null default '{}', perks2 text[] not null default '{}',
   r1 text check (r1 in ('w','l')), r2 text check (r2 in ('w','l')),
   r1_at timestamptz, r2_at timestamptz,
+  s1w smallint, s1l smallint, s2w smallint, s2l smallint,
   status text not null default 'active' check (status in ('active','done','disputed','void')),
   winner smallint,
   counted boolean not null default false,
@@ -104,6 +105,7 @@ declare
   m public.matches; win int; age double precision; pair int;
   wp uuid; lp uuid; we int; le int; pw public.players; pl public.players;
   kw int; kl int; ew double precision; dw int; dl int; nw int; nl int; cw int; cl int;
+  mult double precision := 1.0; ww int; wl int; lw int; ll int;
 begin
   select * into m from public.matches where id = mid for update;
   if not found or m.status <> 'active' then return; end if;
@@ -139,8 +141,13 @@ begin
   kw := case when pw.games < 10 then 40 else 32 end;
   kl := case when pl.games < 10 then 40 else 32 end;
   ew := 1 / (1 + power(10::double precision, (le - we) / 400.0));
-  dw := round(kw * (1 - ew))::int;
-  dl := round(kl * (0 - (1 - ew)))::int;
+  -- score des manches : pris en compte seulement si les DEUX joueurs l'ont déclaré et sont d'accord
+  if win=1 then ww:=m.s1w; wl:=m.s1l; lw:=m.s2w; ll:=m.s2l; else ww:=m.s2w; wl:=m.s2l; lw:=m.s1w; ll:=m.s1l; end if;
+  if m.r1 is not null and m.r2 is not null and ww=2 and ll=2 and wl=lw and wl in (0,1) then
+    mult := case wl when 0 then 1.25 else 0.8 end;   -- 2-0 : écart plus fort ; 2-1 : match serré
+  end if;
+  dw := round(kw * (1 - ew) * mult)::int;
+  dl := round(kl * (0 - (1 - ew)) * mult)::int;
   nw := least(4000, pw.elo + dw);
   nl := greatest(0, pl.elo + dl);
   cw := 20 + 10 * private.tier(we) + least(pw.streak + 1, 5) * 5;
@@ -338,18 +345,23 @@ begin
   return json_build_object('ok', true);
 end $$;
 
-create or replace function public.report_result(p_id uuid, p_secret text, p_match uuid, p_won boolean) returns json
+drop function if exists public.report_result(uuid,text,uuid,boolean);
+create or replace function public.report_result(p_id uuid, p_secret text, p_match uuid, p_won boolean, p_mine int default null, p_theirs int default null) returns json
 language plpgsql security definer set search_path = public as $$
-declare m public.matches;
+declare m public.matches; sm smallint := null; st smallint := null;
 begin
   perform private.auth(p_id, p_secret);
+  if p_mine is not null and p_theirs is not null and p_mine between 0 and 2 and p_theirs between 0 and 2
+     and ((p_won and p_mine = 2 and p_theirs < 2) or (not p_won and p_theirs = 2 and p_mine < 2)) then
+    sm := p_mine; st := p_theirs;
+  end if;
   select * into m from public.matches where id = p_match and (p1 = p_id or p2 = p_id) for update;
   if not found then raise exception 'match'; end if;
   if m.status = 'active' then
     if m.p1 = p_id and m.r1 is null then
-      update public.matches set r1 = case when p_won then 'w' else 'l' end, r1_at = now() where id = m.id;
+      update public.matches set r1 = case when p_won then 'w' else 'l' end, r1_at = now(), s1w = sm, s1l = st where id = m.id;
     elsif m.p2 = p_id and m.r2 is null then
-      update public.matches set r2 = case when p_won then 'w' else 'l' end, r2_at = now() where id = m.id;
+      update public.matches set r2 = case when p_won then 'w' else 'l' end, r2_at = now(), s2w = sm, s2l = st where id = m.id;
     end if;
     perform private.settle(m.id);
   end if;
@@ -403,6 +415,6 @@ revoke execute on all functions in schema public from public, anon, authenticate
 grant execute on function
   public.register_player(text), public.get_profile(uuid,text), public.set_profile(uuid,text,text,text,text,text[]),
   public.buy_item(uuid,text,text), public.queue_join(uuid,text), public.queue_poll(uuid,text), public.queue_leave(uuid,text),
-  public.report_result(uuid,text,uuid,boolean), public.get_match_result(uuid,text,uuid), public.cancel_match(uuid,text,uuid),
+  public.report_result(uuid,text,uuid,boolean,int,int), public.get_match_result(uuid,text,uuid), public.cancel_match(uuid,text,uuid),
   public.get_leaderboard(), public.report_bot(uuid,text,boolean)
 to anon, authenticated;

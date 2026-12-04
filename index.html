@@ -223,6 +223,7 @@ h1{text-shadow:0 4px 18px #000,0 0 14px var(--acc)}
 #mmInfo{white-space:pre-line;text-align:center}
 #mmSp{animation:spin 2s linear infinite;display:block;width:fit-content;margin:4px auto}
 #toast{z-index:60}
+.mode.soon,.two button:disabled{opacity:.45;cursor:not-allowed;filter:grayscale(.6)}
 [hidden]{display:none!important}
 </style></head><body><main>
 <h1>0️⃣ 0️⃣ 7️⃣</h1>
@@ -767,6 +768,10 @@ function applyNew(){
  $("#bShop").textContent="🛒 "+t2("shop");$("#bLb").textContent="📊 "+t2("lb");
  $("#code").placeholder=t2("code");$("#ms").textContent=t2("msn");$("#pName").placeholder=t2("nick");
  $("#rkn").textContent=t2("note");$("#claim").textContent=t2("claim");
+ if(!(window.claude&&claude.use)){
+  const soon=ST.lang==="fr"?"🔜 Bientôt disponible":"🔜 Coming soon";
+  for(const sel of["#bRk","[data-m=online]"]){const b=$(sel);b.disabled=true;b.classList.add("soon");b.querySelector("small").textContent=soon}
+  $("#bShop").disabled=true;$("#bLb").disabled=true;$("#rkn").textContent=soon;$("#ms").textContent="";$("#code").hidden=true}
  renderProf();
 }
 $("#pName").onchange=()=>{PROF.name=$("#pName").value.replace(/[^\p{L}\p{N} _.\-]/gu,"").trim().slice(0,16);saveProf()};

@@ -353,7 +353,7 @@ main{padding-left:max(16px,env(safe-area-inset-left));padding-right:max(16px,env
 <p class="note" id="ms">Entre le même code pour retrouver ton ami dans la même salle.</p>
 </div>
 
-<div class="foot"><span class="chip" id="st"></span><span class="mut" style="font-size:11px;opacity:.6">v9</span></div>
+<div class="foot"><span class="chip" id="st"></span><span class="mut" style="font-size:11px;opacity:.6">v10</span></div>
 
 <div class="cheats" id="ch" hidden><b>🕶️ Mode agent secret (contre l’IA seulement)</b>
 <label><input type="checkbox" id="c1">🔫 Licence de tuer : tu démarres chaque manche avec 1 munition</label>
@@ -1227,6 +1227,19 @@ async function botReport(won){
   const r=await rpc("report_bot",Object.assign(cred(),{p_won:won}));
   applyServerProfile(r);renderProf();if((PROF.g|0)>g)toast("✅ "+t2("botrec"))
  }catch(e){}}
+/* salon du classé : les messages passent par la base (relais), sans connexion directe entre téléphones */
+function relayRoom(mid){
+ let after=0,gone=false,fails=0,timer=0,q=Promise.resolve();
+ const L=linkRoom(s=>{q=q.then(async()=>{for(let i=0;i<3;i++){try{await rpc("relay_send",Object.assign(cred(),{p_match:mid,p_msg:s}));return}catch(e){await wait(300)}}})},()=>{gone=true;clearTimeout(timer)});
+ const ms=()=>(window.__T9&&window.__T9.relayMs)||600;
+ const poll=async()=>{
+  if(gone)return;
+  try{const r=await rpc("relay_poll",Object.assign(cred(),{p_match:mid,p_after:after}));fails=0;
+   for(const x of(r&&r.msgs)||[]){if(x.i>after)after=x.i;L.in(x.m)}}
+  catch(e){if(++fails>=40){gone=true;L.lost();return}}
+  if(!gone)timer=setTimeout(poll,ms())};
+ poll();
+ return L.room}
 function sbReport(mid,won){rpc("report_result",Object.assign(cred(),{p_match:mid,p_won:won}),true).then(r=>applyServerProfile(r&&r.profile)).catch(()=>{})}
 function sbCancel(mid){rpc("cancel_match",Object.assign(cred(),{p_match:mid})).catch(()=>{})}
 async function sbFinish(my,k){
@@ -1274,9 +1287,7 @@ async function startRankedSB(){
 function startBot(){TRAIN=true;DIF="facile";newMatch("ai")}
 async function sbConnect(mt){
  toast("🏆 "+t2("rkmatch")+" · "+String(mt.opp&&mt.opp.name||"").replace(/[^\p{L}\p{N} _.\-]/gu,"").slice(0,16));
- let room=null;
- try{room=await peerDialog("r"+String(mt.match_id).replace(/[^a-z0-9]/gi,""),true)}
- catch(e){sbCancel(mt.match_id);toast(t2("cancelled"));return}
+ const room=relayRoom(mt.match_id);
  SRVP=mt;
  if(!await joinMatch("r"+mt.match_id,true,"",undefined,room)){SRVP=null;sbCancel(mt.match_id);toast(t2("nored"))}
 }

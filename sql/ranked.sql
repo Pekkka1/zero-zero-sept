@@ -113,8 +113,9 @@ begin
   win := null;
   if m.r1='w' and m.r2='l' and age>=15 then win:=1;
   elsif m.r1='l' and m.r2='w' and age>=15 then win:=2;
-  elsif m.r1='l' and m.r2 is null then win:=2;
-  elsif m.r2='l' and m.r1 is null then win:=1;
+  -- défaite déclarée seule : réglée tout de suite pour un abandon (sans score), sinon on laisse 6 s au gagnant pour confirmer le score
+  elsif m.r1='l' and m.r2 is null and (m.s1w is null or now() - m.r1_at >= interval '6 seconds') then win:=2;
+  elsif m.r2='l' and m.r1 is null and (m.s2w is null or now() - m.r2_at >= interval '6 seconds') then win:=1;
   elsif m.r1='w' and m.r2='w' then
     update public.matches set status='disputed' where id=m.id; return;
   elsif m.r1='l' and m.r2='l' then
@@ -412,10 +413,53 @@ language sql security definer set search_path = public as $$
      where games > 0 order by elo desc, wins desc, created_at limit 50) t
 $$;
 
+create table if not exists public.relay(
+  id bigint generated always as identity primary key,
+  match_id uuid not null references public.matches(id) on delete cascade,
+  sender smallint not null check (sender in (1,2)),
+  msg text not null check (char_length(msg) <= 4000),
+  created_at timestamptz not null default now()
+);
+create index if not exists relay_match_idx on public.relay(match_id, id);
+alter table public.relay enable row level security;
+revoke all on public.relay from anon, authenticated;
+
+create or replace function public.relay_send(p_id uuid, p_secret text, p_match uuid, p_msg text) returns json
+language plpgsql security definer set search_path = public as $$
+declare m public.matches; who smallint; n int;
+begin
+  perform private.auth(p_id, p_secret);
+  select * into m from public.matches where id = p_match and (p1 = p_id or p2 = p_id);
+  if not found or m.created_at < now() - interval '2 hours' then raise exception 'match'; end if;
+  if p_msg is null or char_length(p_msg) > 4000 then raise exception 'size'; end if;
+  who := case when m.p1 = p_id then 1 else 2 end;
+  select count(*) into n from public.relay where match_id = p_match and sender = who;
+  if n >= 3000 then raise exception 'quota'; end if;
+  insert into public.relay(match_id, sender, msg) values (p_match, who, p_msg);
+  if random() < 0.02 then delete from public.relay where created_at < now() - interval '1 day'; end if;
+  return json_build_object('ok', true);
+end $$;
+
+create or replace function public.relay_poll(p_id uuid, p_secret text, p_match uuid, p_after bigint) returns json
+language plpgsql security definer set search_path = public as $$
+declare m public.matches; who smallint; r json;
+begin
+  perform private.auth(p_id, p_secret);
+  select * into m from public.matches where id = p_match and (p1 = p_id or p2 = p_id);
+  if not found then raise exception 'match'; end if;
+  who := case when m.p1 = p_id then 1 else 2 end;
+  select coalesce(json_agg(json_build_object('i', x.id, 'm', x.msg) order by x.id), '[]'::json) into r
+    from (select id, msg from public.relay
+           where match_id = p_match and sender <> who and id > coalesce(p_after, 0)
+           order by id limit 100) x;
+  return json_build_object('msgs', r);
+end $$;
+
 revoke execute on all functions in schema public from public, anon, authenticated;
 grant execute on function
   public.register_player(text), public.get_profile(uuid,text), public.set_profile(uuid,text,text,text,text,text[]),
   public.buy_item(uuid,text,text), public.queue_join(uuid,text), public.queue_poll(uuid,text), public.queue_leave(uuid,text),
   public.report_result(uuid,text,uuid,boolean,int,int), public.get_match_result(uuid,text,uuid), public.cancel_match(uuid,text,uuid),
-  public.get_leaderboard(), public.report_bot(uuid,text,boolean)
+  public.get_leaderboard(), public.report_bot(uuid,text,boolean),
+  public.relay_send(uuid,text,uuid,text), public.relay_poll(uuid,text,uuid,bigint)
 to anon, authenticated;

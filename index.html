@@ -258,6 +258,7 @@ h1{text-shadow:0 4px 18px #000,0 0 14px var(--acc)}
 <div class="tile">
 <button class="mode" data-m="online"><span class="ic">🤝</span><span class="tx"><b>En ligne · Non classé</b><small>Entre amis : même code de salle, sans Elo</small></span><span class="go">›</span></button>
 <input id="code" maxlength="12" aria-label="Code de la salle" placeholder="Code de salle">
+<button id="bManual" hidden></button>
 <p class="note" id="ms">Entre le même code pour retrouver ton ami dans la même salle.</p>
 </div>
 
@@ -773,9 +774,8 @@ function applyNew(){
   const soon=ST.lang==="fr"?"🔜 Bientôt disponible":"🔜 Coming soon";
   const b=$("#bRk");b.disabled=true;b.classList.add("soon");b.querySelector("small").textContent=soon;
   $("#bShop").disabled=true;$("#bLb").disabled=true;$("#rkn").textContent=soon;
-  $("[data-m=online] small").textContent=TT("Entre amis : échange de 2 codes, sans serveur","With friends: swap 2 codes, no server");
-  $("#ms").textContent=TT("Tu crées un duel, tu envoies le code à ton ami (SMS, WhatsApp…), il te renvoie sa réponse.","Create a duel, send the code to your friend (text, chat…), they send you a reply.");
-  $("#code").hidden=true}
+  $("#ms").textContent=TT("Entrez le même code pour vous retrouver dans la même salle.","Enter the same code to meet in the same room.");
+  const mb=$("#bManual");mb.hidden=false;mb.textContent="📮 "+TT("Mode sans serveur (échange de 2 codes)","Serverless mode (swap 2 codes)")}
  renderProf();
 }
 $("#pName").onchange=()=>{PROF.name=$("#pName").value.replace(/[^\p{L}\p{N} _.\-]/gu,"").trim().slice(0,16);saveProf()};
@@ -983,16 +983,54 @@ async function decCode(s){s=String(s).trim().replace(/\s+/g,"").replace(/-/g,"+"
  if(!o||(o.type!=="offer"&&o.type!=="answer")||typeof o.sdp!=="string"||o.sdp.length>20000)throw new Error("bad");return{type:o.type,sdp:o.sdp}}
 const iceDone=pc=>new Promise(r=>{if(pc.iceGatheringState==="complete")return r();
  pc.addEventListener("icegatheringstatechange",()=>pc.iceGatheringState==="complete"&&r());setTimeout(r,5000)});
-function p2pRoom(pc,dc){
+function linkRoom(send,close){
  const h={};let gone=false;
  const fire=(t,d)=>(h[t]||[]).slice().forEach(f=>{try{f({data:d,peer:"p2p",isMe:false})}catch(e){}});
  const lost=()=>{if(gone)return;gone=true;fire("lv",{mn:ON?ON.mn:1})};
- dc.onmessage=e=>{if(typeof e.data!=="string"||e.data.length>4000)return;try{const m=JSON.parse(e.data);if(m&&typeof m.t==="string")fire(m.t,m.d)}catch(x){}};
- dc.onclose=lost;
- pc.onconnectionstatechange=()=>{if(pc.connectionState==="failed"||pc.connectionState==="closed")lost()};
- return{emit:(t,d)=>{try{if(dc.readyState==="open")dc.send(JSON.stringify({t,d}))}catch(e){}return Promise.resolve()},
-  on:(t,f)=>{(h[t]=h[t]||[]).push(f);return()=>{h[t]=(h[t]||[]).filter(x=>x!==f)}},
-  leave:()=>{gone=true;try{pc.close()}catch(e){}}}}
+ return{lost,
+  in:raw=>{if(typeof raw!=="string"||raw.length>4000)return;try{const m=JSON.parse(raw);if(m&&typeof m.t==="string")fire(m.t,m.d)}catch(x){}},
+  room:{emit:(t,d)=>{try{send(JSON.stringify({t,d}))}catch(e){}return Promise.resolve()},
+   on:(t,f)=>{(h[t]=h[t]||[]).push(f);return()=>{h[t]=(h[t]||[]).filter(x=>x!==f)}},
+   leave:()=>{gone=true;try{close()}catch(e){}}}}}
+function p2pRoom(pc,dc){
+ const L=linkRoom(s=>{if(dc.readyState==="open")dc.send(s)},()=>pc.close());
+ dc.onmessage=e=>L.in(e.data);dc.onclose=L.lost;
+ pc.onconnectionstatechange=()=>{if(pc.connectionState==="failed"||pc.connectionState==="closed")L.lost()};
+ return L.room}
+/* ----- duel en ligne avec un simple code (relais PeerJS, hors claude.ai) ----- */
+function loadPeerLib(){return new Promise((ok,ko)=>{if(window.Peer)return ok();
+ const sc=document.createElement("script");sc.src="peerjs.min.js";sc.onload=ok;sc.onerror=()=>ko(new Error("lib"));document.head.append(sc)})}
+const PEER_OPT=()=>Object.assign({debug:0},(window.__T9&&window.__T9.peer)||{});
+function peerRoom(peer,conn){
+ const L=linkRoom(s=>{if(conn.open)conn.send(s)},()=>{try{conn.close()}catch(e){}try{peer.destroy()}catch(e){}});
+ conn.on("data",d=>L.in(d));conn.on("close",L.lost);conn.on("error",L.lost);
+ return L.room}
+function peerDialog(code){return new Promise(async(resolve,reject)=>{
+ const c=ovBox("p2p");document.getElementById("p2p").onclick=null;
+ const note=mk("p",TT("Connexion…","Connecting…"),"note"),x=mk("button",t2("cancel"));
+ let done=false,taken=false,peers=[];
+ const kill=()=>{peers.forEach(p=>{try{p.destroy()}catch(e){}});peers=[]};
+ const ok=(peer,conn)=>{if(done)return;done=true;closeOv();resolve(peerRoom(peer,conn))};
+ const fail=m=>{if(done)return;done=true;kill();closeOv();toast(m);reject(new Error("fail"))};
+ x.onclick=()=>{if(done)return;done=true;kill();closeOv();reject(new Error("cancel"))};
+ c.append(mk("h2","🌐 "+TT("Duel en ligne","Online duel")),note,x);
+ try{await loadPeerLib()}catch(e){return fail(TT("Impossible de charger le mode en ligne. Essaie le mode sans serveur.","Couldn’t load online play. Try the serverless mode."))}
+ if(done)return;
+ const hid="zzs007-"+code,bad=TT("Connexion impossible. Essaie le mode sans serveur.","Connection failed. Try the serverless mode.");
+ const asGuest=()=>{
+  const g=new Peer(undefined,PEER_OPT());peers.push(g);
+  g.on("error",e=>fail(e&&e.type==="peer-unavailable"?TT("L’autre joueur est parti, réessaie.","The other player left, try again."):bad));
+  g.on("open",()=>{
+   const conn=g.connect(hid,{reliable:true});
+   const to=setTimeout(()=>fail(bad),20000);
+   conn.on("open",()=>{clearTimeout(to);ok(g,conn)});
+   conn.on("error",()=>{clearTimeout(to);fail(bad)})})};
+ const h=new Peer(hid,PEER_OPT());peers.push(h);
+ h.on("open",()=>{if(!done)note.textContent=TT("En attente de ton ami avec le code « "+code+" »…","Waiting for your friend with code “"+code+"”…")});
+ h.on("connection",conn=>{if(taken||done){try{conn.close()}catch(e){}return}taken=true;conn.on("open",()=>ok(h,conn));conn.on("error",()=>{taken=false})});
+ h.on("error",e=>{if(done)return;
+  if(e&&e.type==="unavailable-id"){peers=peers.filter(p=>p!==h);try{h.destroy()}catch(x){}asGuest()}else fail(bad)})
+})}
 function p2pDialog(){return new Promise((resolve,reject)=>{
  const c=ovBox("p2p",true);document.getElementById("p2p").onclick=null;
  let pc=null;
@@ -1106,13 +1144,19 @@ async function startRanked(){
 async function startFriends(){
  if(!hasClaude()){
   if(!PROF.name){PROF.name="Agent"+(100+Math.floor(Math.random()*900));saveProf()}
-  let room=null;try{room=await p2pDialog()}catch(e){return}
-  if(!await joinMatch("p2p",false,"",undefined,room))toast(t2("nored"));return}
+  const code=$("#code").value.trim().toLowerCase().replace(/[^a-z0-9]/g,"").slice(0,12);
+  if(!code){$("#ms").textContent=TT("Entre le même code que ton ami (chiffres ou lettres).","Enter the same code as your friend (digits or letters).");return}
+  let room=null;try{room=await peerDialog(code)}catch(e){return}
+  if(!await joinMatch("p2p-"+code,false,code,undefined,room))toast(t2("nored"));return}
  const code=$("#code").value.trim().toLowerCase().replace(/[^a-z0-9_.-]/g,"").slice(0,12);
  if(!code){$("#ms").textContent=t2("code");return}
  if(!PROF.name){PROF.name="Agent"+(100+Math.floor(Math.random()*900));saveProf()}
  if(!await joinMatch("007-"+code,false,code)){$("#ms").textContent=window.__EXT?"":t2("nored")}
 }
+async function startManual(){
+ if(!PROF.name){PROF.name="Agent"+(100+Math.floor(Math.random()*900));saveProf()}
+ let room=null;try{room=await p2pDialog()}catch(e){return}
+ if(!await joinMatch("p2p",false,"",undefined,room))toast(t2("nored"))}
 async function start(mode){
  if(mode==="ai")DIF=document.querySelector("input[name=dif]:checked").value;
  if(mode==="online")return startFriends();
@@ -1133,6 +1177,7 @@ async function leave(){
  netStop();leaveUi();
 }
 $("#back").onclick=leave;
+$("#bManual").onclick=startManual;
 $("#bRk").onclick=startRanked;$("#bShop").onclick=openShop;$("#bLb").onclick=openLb;
 $("#claim").onclick=()=>forfeitEnd(true,"silence");
 $("#again").onclick=async()=>{

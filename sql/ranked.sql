@@ -140,7 +140,8 @@ begin
   select * into pl from public.players where id = lp;
   kw := case when pw.games < 10 then 40 else 32 end;
   kl := case when pl.games < 10 then 40 else 32 end;
-  ew := 1 / (1 + power(10::double precision, (le - we) / 400.0));
+  -- écart d'Elo plafonné à 500 points dans le calcul
+  ew := 1 / (1 + power(10::double precision, greatest(-500, least(500, le - we)) / 400.0));
   -- score des manches : pris en compte seulement si les DEUX joueurs l'ont déclaré et sont d'accord
   if win=1 then ww:=m.s1w; wl:=m.s1l; lw:=m.s2w; ll:=m.s2l; else ww:=m.s2w; wl:=m.s2l; lw:=m.s1w; ll:=m.s1l; end if;
   if m.r1 is not null and m.r2 is not null and ww=2 and ll=2 and wl=lw and wl in (0,1) then
@@ -315,10 +316,10 @@ begin
     return json_build_object('state','matched','match',private.match_json(q.match_id, p_id));
   end if;
   update public.queue set polled_at = now() where player_id = p_id;
-  w := least(2000, 100 + 10 * floor(extract(epoch from (now() - q.joined_at))));
+  w := least(500, 100 + 10 * floor(extract(epoch from (now() - q.joined_at))));
   select * into o from public.queue
    where player_id <> p_id and match_id is null and polled_at > now() - interval '10 seconds'
-     and abs(elo - q.elo) <= greatest(w, least(2000, 100 + 10 * floor(extract(epoch from (now() - joined_at)))))
+     and abs(elo - q.elo) <= greatest(w, least(500, 100 + 10 * floor(extract(epoch from (now() - joined_at)))))
    order by abs(elo - q.elo), joined_at
    limit 1 for update skip locked;
   if not found then

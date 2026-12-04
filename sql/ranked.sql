@@ -106,6 +106,7 @@ declare
   wp uuid; lp uuid; we int; le int; pw public.players; pl public.players;
   kw int; kl int; ew double precision; dw int; dl int; nw int; nl int; cw int; cl int;
   mult double precision := 1.0; ww int; wl int; lw int; ll int;
+  rr record; run int := 0; tot int := 0;
 begin
   select * into m from public.matches where id = mid for update;
   if not found or m.status <> 'active' then return; end if;
@@ -130,10 +131,22 @@ begin
   perform 1 from public.players where id in (m.p1, m.p2) order by id for update;
   if win=1 then wp:=m.p1; lp:=m.p2; we:=m.e1; le:=m.e2; else wp:=m.p2; lp:=m.p1; we:=m.e2; le:=m.e1; end if;
 
-  select count(*) into pair from public.matches
-   where counted and created_at > now() - interval '24 hours'
-     and ((p1=m.p1 and p2=m.p2) or (p1=m.p2 and p2=m.p1));
-  if pair >= 3 then
+  -- anti-farm : on limite les VICTOIRES contre un même joueur (sur 24 h), pas le nombre de parties
+  --   * au plus 5 victoires d'affilée contre lui, * au plus 10 victoires au total
+  for rr in select winner, p1, p2 from public.matches
+             where counted and created_at > now() - interval '24 hours'
+               and ((p1=m.p1 and p2=m.p2) or (p1=m.p2 and p2=m.p1))
+             order by created_at desc loop
+    if (case when rr.winner=1 then rr.p1 else rr.p2 end) = wp then tot := tot + 1; end if;
+  end loop;
+  for rr in select winner, p1, p2 from public.matches
+             where counted and created_at > now() - interval '24 hours'
+               and ((p1=m.p1 and p2=m.p2) or (p1=m.p2 and p2=m.p1))
+             order by created_at desc loop
+    exit when (case when rr.winner=1 then rr.p1 else rr.p2 end) <> wp;
+    run := run + 1;
+  end loop;
+  if run >= 5 or tot >= 10 then
     update public.matches set status='done', winner=win, counted=false where id=m.id; return;
   end if;
 

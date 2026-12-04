@@ -353,7 +353,7 @@ main{padding-left:max(16px,env(safe-area-inset-left));padding-right:max(16px,env
 <p class="note" id="ms">Entre le même code pour retrouver ton ami dans la même salle.</p>
 </div>
 
-<div class="foot"><span class="chip" id="st"></span><span class="mut" style="font-size:11px;opacity:.6">v10</span></div>
+<div class="foot"><span class="chip" id="st"></span><span class="mut" style="font-size:11px;opacity:.6">v11</span></div>
 
 <div class="cheats" id="ch" hidden><b>🕶️ Mode agent secret (contre l’IA seulement)</b>
 <label><input type="checkbox" id="c1">🔫 Licence de tuer : tu démarres chaque manche avec 1 munition</label>
@@ -365,7 +365,7 @@ main{padding-left:max(16px,env(safe-area-inset-left));padding-right:max(16px,env
 <p>Chacun commence avec 0 munition (5 maximum). À chaque tour, choisis en secret : <b>🔋 Recharger</b> (+1 munition), <b>🔫 Tirer</b> (−1 munition, impossible à 0) ou <b>🛡️ Bouclier</b>.</p>
 <p>Les choix sont révélés ensemble sur « Sept ! ». Tu gagnes la manche si tu tires pendant que l’autre recharge. Le bouclier bloque un tir. Deux tirs en même temps s’annulent. Premier à 2 manches gagne. Pas deux boucliers d’affilée.</p>
 <p>Clavier à deux : joueur 1 = Q / S / D, joueur 2 = J / K / L.</p>
-<p><b>Classé :</b> adversaire trouvé automatiquement, Elo à gagner ou à perdre, pièces selon ton rang, boutique de bonus. L’Elo dépend du score : une victoire 2-0 rapporte plus qu’un 2-1, et une défaite 1-2 coûte moins qu’un 0-2. Tu ne peux jamais affronter quelqu’un à plus de 500 Elo d’écart. Quitter un match classé compte comme une défaite. Les coups sont chiffrés : personne ne peut lire le tien avant d’avoir joué.</p></details>
+<p><b>Classé :</b> adversaire trouvé automatiquement, Elo à gagner ou à perdre, pièces selon ton rang, boutique de bonus. L’Elo dépend du score : une victoire 2-0 rapporte plus qu’un 2-1, et une défaite 1-2 coûte moins qu’un 0-2. Tu ne peux jamais affronter quelqu’un à plus de 500 Elo d’écart. Contre un même adversaire, tu peux gagner 5 fois d’affilée et 10 fois en 24 h au maximum. Quitter un match classé compte comme une défaite. Les coups sont chiffrés : personne ne peut lire le tien avant d’avoir joué.</p></details>
 </section>
 
 <section id="game" hidden>
@@ -747,7 +747,7 @@ const N={
  cancelled:["Connexion impossible : match annulé, bonus rendus.","Connection failed: match cancelled, perks refunded."],
  pending:["Résultat en cours de validation…","Validating the result…"],
  disp:["Résultat contesté : aucun changement.","Disputed result: no change."],
- nofarm:["Trop de matchs contre ce même adversaire aujourd’hui : sans Elo ni pièces.","Too many matches against the same opponent today: no Elo or coins."],
+ nofarm:["Limite atteinte contre ce même adversaire (5 victoires d’affilée ou 10 en 24 h) : ce match ne donne ni Elo ni pièces.","Limit reached against this opponent (5 wins in a row or 10 in 24 h): this match gives no Elo or coins."],
  nocheat:["Mode agent secret désactivé : interdit en ligne.","Secret agent mode disabled: not allowed online."],
  auto:["Temps écoulé : coup choisi au hasard.","Time’s up: random move played."],
  timer:["Joue vite : {s} s","Hurry: {s}s"],

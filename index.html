@@ -157,7 +157,7 @@ h1{font-size:30px;letter-spacing:.14em}
 #game{direction:ltr}
 #gear{position:fixed;top:calc(10px + env(safe-area-inset-top,0px));right:12px;z-index:10;width:42px;height:42px;padding:0;border-radius:50%;font-size:20px}
 #set{position:fixed;inset:0;z-index:30;background:#000a;display:grid;place-items:center}
-#set .card{width:min(92vw,380px);background:var(--card);border:2px solid var(--bd);padding:18px;display:flex;flex-direction:column;gap:14px;box-shadow:0 20px 50px #000}
+#set .card{box-sizing:border-box;width:min(92vw,380px);background:var(--card);border:2px solid var(--bd);padding:18px;display:flex;flex-direction:column;gap:14px;box-shadow:0 20px 50px #000}
 #set h2{margin:0;font-family:Orbitron,sans-serif;font-size:18px;letter-spacing:.1em}
 #set label{display:flex;flex-direction:column;gap:6px;font-weight:600}
 #set select{font:inherit;padding:8px;background:var(--bg);color:var(--fg);border:1px solid var(--bd)}
@@ -215,8 +215,9 @@ h1{text-shadow:0 4px 18px #000,0 0 14px var(--acc)}
 .pfc b{font-family:Orbitron,sans-serif;white-space:nowrap;color:#f0d060}
 .two{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin:0 4px 4px}
 .ov{position:fixed;inset:0;z-index:35;background:#000b;display:grid;place-items:center;padding:12px}
-.ov .card{width:min(94vw,380px);max-height:92vh;overflow:auto;background:var(--card);border:2px solid var(--bd);padding:18px;display:flex;flex-direction:column;gap:10px;box-shadow:0 20px 50px #000}
+.ov .card{box-sizing:border-box;max-width:100%;width:min(94vw,380px);max-height:92vh;overflow:auto;background:var(--card);border:2px solid var(--bd);padding:18px;display:flex;flex-direction:column;gap:10px;box-shadow:0 20px 50px #000}
 .ov .card.wide{width:min(94vw,520px)}
+.ov .card *{max-width:100%}.ov .card button{box-sizing:border-box}
 .ov h2{margin:0;font-family:Orbitron,sans-serif;font-size:17px;letter-spacing:.06em}
 .ov h3{margin:8px 0 0;font-size:14px;color:var(--mut)}
 .ov p{margin:0}
@@ -923,10 +924,10 @@ async function openLb(){
  const c=ovBox("lbx",true);c.append(mk("h2","📊 "+t2("lb")));const body=mk("div");c.append(body);
  const x=mk("button",t2("close"));x.onclick=closeOv;c.append(x);
  body.append(mk("p",t2("lbload"),"note"));
- let rows=null;
- try{if(useSB()){rows=(await rpc("get_leaderboard")).map(r=>({n:r.name,e:r.elo,w:r.wins,l:r.losses,av:r.avatar,tt:r.title}))}else if(DBH){const s=await DBH.collection("board").orderBy("e","desc").limit(20).get();rows=s.docs.map(d=>d.data()).filter(okRow)}}catch(e){}
+ let rows=null,lbErr="";
+ try{if(useSB()){rows=(await rpc("get_leaderboard")).map(r=>({n:r.name,e:r.elo,w:r.wins,l:r.losses,av:r.avatar,tt:r.title}))}else if(DBH){const s=await DBH.collection("board").orderBy("e","desc").limit(20).get();rows=s.docs.map(d=>d.data()).filter(okRow)}}catch(e){lbErr=String(e&&e.message||e).slice(0,90)}
  body.textContent="";
- if(!rows){body.append(mk("p",t2("lbempty"),"note"));return}
+ if(!rows){body.append(mk("p",t2("lbempty"),"note"));if(lbErr)body.append(mk("small","Détail : "+lbErr,"mut"));return}
  rows.forEach((r,i)=>{const t=tierIdx(Number(r.e)||0),row=mk("div","","item lbr");
   const nm=String(r.n||"Agent").replace(/[^\p{L}\p{N} _.\-]/gu,"").slice(0,16);
   const av=AVS.includes(r.av)?r.av:"🕵️";

@@ -353,7 +353,7 @@ main{padding-left:max(16px,env(safe-area-inset-left));padding-right:max(16px,env
 <p class="note" id="ms">Entre le même code pour retrouver ton ami dans la même salle.</p>
 </div>
 
-<div class="foot"><span class="chip" id="st"></span><span class="mut" style="font-size:11px;opacity:.6">v4</span></div>
+<div class="foot"><span class="chip" id="st"></span><span class="mut" style="font-size:11px;opacity:.6">v5</span></div>
 
 <div class="cheats" id="ch" hidden><b>🕶️ Mode agent secret (contre l’IA seulement)</b>
 <label><input type="checkbox" id="c1">🔫 Licence de tuer : tu démarres chaque manche avec 1 munition</label>
@@ -399,10 +399,10 @@ main{padding-left:max(16px,env(safe-area-inset-left));padding-right:max(16px,env
 const $=s=>document.querySelector(s), sleep=t=>new Promise(r=>setTimeout(r,t));
 const MV={r:["🔋","Recharger"],t:["🔫","Tirer"],b:["🛡️","Bouclier"]};
 const KEYS={q:[0,"r"],s:[0,"t"],d:[0,"b"],j:[1,"r"],k:[1,"t"],l:[1,"b"]};
-let DIF="moyen",S=null;
+let DIF="moyen",S=null,TRAIN=false;
 $("#code").value=String(Math.floor(1000+Math.random()*9000));
 
-function names(mode){return mode==="local"?["Joueur 1","Joueur 2"]:mode==="ai"?["Toi","IA ("+DIF+")"]:[(PROF&&PROF.name)||"Toi",(S&&S.opp&&S.opp.name)||"Adversaire"]}
+function names(mode){return mode==="local"?["Joueur 1","Joueur 2"]:mode==="ai"?["Toi",TRAIN?t2("botName"):"IA ("+DIF+")"]:[(PROF&&PROF.name)||"Toi",(S&&S.opp&&S.opp.name)||"Adversaire"]}
 function newMatch(mode){
   S={mode,a:[0,0],w:[0,0],turn:1,pick:[null,null],busy:false,over:false,lb:[false,false],log:[]};
   remote={};sent={};
@@ -517,7 +517,7 @@ document.querySelectorAll("input[name=dif]").forEach(r=>r.onchange=()=>{$("#dn")
 $("#dn").textContent=DN.moyen;
 
 /* Code secret, sons, stats */
-function cheat(n){return !ON&&!!S&&S.mode==="ai"&&!$("#ch").hidden&&$("#c"+n).checked}
+function cheat(n){return !TRAIN&&!ON&&!!S&&S.mode==="ai"&&!$("#ch").hidden&&$("#c"+n).checked}
 function xray(){S.aiPre=null;if(cheat(2))S.aiPre=aiMove(null)}
 let SND=true,AC=null,ci=0;
 function ac(){AC=AC||new(window.AudioContext||window.webkitAudioContext)();if(AC.state==="suspended")AC.resume();return AC}
@@ -694,7 +694,7 @@ applyQ();applyLang();
 function banner(t,c){const o=document.createElement("div");o.id="bn";o.className=c;o.textContent=t;document.body.append(o);setTimeout(()=>o.remove(),1700)}
 function drawLog(){const l=$("#log");l.textContent="";S.log.slice(-6).forEach(e=>{const c=document.createElement("span");c.textContent=MV[e[0]][0]+" · "+MV[e[1]][0];c.className=e[2]===0?"lw":e[2]===1?"ll":"";l.append(c)})}
 function ld(){try{return JSON.parse(localStorage.getItem("007st")||"{}")}catch(e){return{}}}
-function recordStat(m,k){if(m.mode!=="ai"||m.cheat)return;const o=ld(),d=o[DIF]||(o[DIF]={w:0,l:0});k===0?d.w++:d.l++;if(k===0&&DIF==="extrême")setTimeout(legend,1800);try{localStorage.setItem("007st",JSON.stringify(o))}catch(e){}showStats()}
+function recordStat(m,k){if(m.mode!=="ai"||m.cheat||TRAIN)return;const o=ld(),d=o[DIF]||(o[DIF]={w:0,l:0});k===0?d.w++:d.l++;if(k===0&&DIF==="extrême")setTimeout(legend,1800);try{localStorage.setItem("007st",JSON.stringify(o))}catch(e){}showStats()}
 function showStats(){const o=ld();$("#st").textContent="Victoires / défaites — "+["facile","moyen","extrême"].map(k=>k+" "+((o[k]||{}).w||0)+"/"+((o[k]||{}).l||0)).join(" · ")}
 showStats();
 
@@ -737,6 +737,9 @@ const N={
  vest:["gilet pare-balles, tir annulé !","vest absorbed the shot!"],
  rkmatch:["Match classé","Ranked match"],frmatch:["Match entre amis","Friendly match"],
  close:["Fermer","Close"],
+ botBtn:["Jouer contre le bot d’entraînement","Play the training bot"],
+ botNote:["Personne en vue. Bot facile temporaire : ni Elo, ni pièces, ni classement.","Nobody around. Temporary easy bot: no Elo, no coins, not ranked."],
+ botName:["Bot d’entraînement","Training bot"],
  sberr:["Serveur du classé injoignable, réessaie dans un instant.","Ranked server unreachable, try again in a moment."],
  cancelled:["Connexion impossible : match annulé, bonus rendus.","Connection failed: match cancelled, perks refunded."],
  pending:["Résultat en cours de validation…","Validating the result…"],
@@ -1250,10 +1253,16 @@ async function startRankedSB(){
    if(r.state==="none"){sbQStop();closeOv();return}
    const el=Math.floor((Date.now()-q.t0)/1000);
    inf.textContent=t2("win",{x:r.window||100})+" · "+el+" s"+(el>=20?"\n"+t2("noone"):"");
+   if(el>=((window.__T9&&window.__T9.botMs)||12000)/1000&&!q.bot){q.bot=1;
+    rpc("get_leaderboard").then(l=>{if(SBQ!==q)return;
+     if(Array.isArray(l)&&l.length<10){const b=mk("button","🤖 "+t2("botBtn"));b.id="botBtn";
+      b.onclick=()=>{sbQStop();closeOv();rpc("queue_leave",cred()).catch(()=>{});startBot()};
+      c.insertBefore(b,x);c.insertBefore(mk("p",t2("botNote"),"note"),x)}}).catch(()=>{q.bot=0})}
    if(el>300){sbQStop();closeOv();rpc("queue_leave",cred()).catch(()=>{})}
   }catch(e){}finally{q.busy=false}};
  q.t=setInterval(tick,(window.__T9&&window.__T9.pollMs)||2000);
 }
+function startBot(){TRAIN=true;DIF="facile";newMatch("ai")}
 async function sbConnect(mt){
  toast("🏆 "+t2("rkmatch")+" · "+String(mt.opp&&mt.opp.name||"").replace(/[^\p{L}\p{N} _.\-]/gu,"").slice(0,16));
  let room=null;
@@ -1356,6 +1365,7 @@ async function startManual(){
  let room=null;try{room=await p2pDialog()}catch(e){return}
  if(!await joinMatch("p2p",false,"",undefined,room))toast(t2("nored"))}
 async function start(mode){
+ TRAIN=false;
  if(mode==="ai")DIF=document.querySelector("input[name=dif]:checked").value;
  if(mode==="online")return startFriends();
  return newMatch(mode);

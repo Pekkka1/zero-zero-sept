@@ -34,7 +34,8 @@ create table public.players(
   title text not null default '',
   eq text[] not null default '{}',
   created_at timestamptz not null default now(),
-  seen_at timestamptz not null default now()
+  seen_at timestamptz not null default now(),
+  bot_done boolean not null default false
 );
 
 create table public.queue(
@@ -376,10 +377,25 @@ begin
   return private.result_json(p_match, p_id);
 end $$;
 
+create or replace function public.report_bot(p_id uuid, p_secret text, p_won boolean) returns json
+language plpgsql security definer set search_path = public as $$
+declare pl public.players;
+begin
+  pl := private.auth(p_id, p_secret);
+  if not pl.bot_done then
+    update public.players set bot_done = true, games = games + 1,
+      wins = wins + (case when p_won then 1 else 0 end),
+      losses = losses + (case when p_won then 0 else 1 end)
+     where id = p_id;
+  end if;
+  return private.profile_json(p_id);
+end $$;
+
 create or replace function public.get_leaderboard() returns json
 language sql security definer set search_path = public as $$
   select coalesce(json_agg(t), '[]'::json) from (
-    select name, elo, wins, losses, avatar, title from public.players
+    select name, elo, wins, losses, avatar, title, (games - (case when bot_done then 1 else 0 end)) as real
+      from public.players
      where games > 0 order by elo desc, wins desc, created_at limit 50) t
 $$;
 
@@ -388,5 +404,5 @@ grant execute on function
   public.register_player(text), public.get_profile(uuid,text), public.set_profile(uuid,text,text,text,text,text[]),
   public.buy_item(uuid,text,text), public.queue_join(uuid,text), public.queue_poll(uuid,text), public.queue_leave(uuid,text),
   public.report_result(uuid,text,uuid,boolean), public.get_match_result(uuid,text,uuid), public.cancel_match(uuid,text,uuid),
-  public.get_leaderboard()
+  public.get_leaderboard(), public.report_bot(uuid,text,boolean)
 to anon, authenticated;

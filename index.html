@@ -353,7 +353,7 @@ main{padding-left:max(16px,env(safe-area-inset-left));padding-right:max(16px,env
 <p class="note" id="ms">Entre le même code pour retrouver ton ami dans la même salle.</p>
 </div>
 
-<div class="foot"><span class="chip" id="st"></span><span class="mut" style="font-size:11px;opacity:.6">v6</span></div>
+<div class="foot"><span class="chip" id="st"></span><span class="mut" style="font-size:11px;opacity:.6">v7</span></div>
 
 <div class="cheats" id="ch" hidden><b>🕶️ Mode agent secret (contre l’IA seulement)</b>
 <label><input type="checkbox" id="c1">🔫 Licence de tuer : tu démarres chaque manche avec 1 munition</label>
@@ -695,7 +695,7 @@ applyQ();applyLang();
 function banner(t,c){const o=document.createElement("div");o.id="bn";o.className=c;o.textContent=t;document.body.append(o);setTimeout(()=>o.remove(),1700)}
 function drawLog(){const l=$("#log");l.textContent="";S.log.slice(-6).forEach(e=>{const c=document.createElement("span");c.textContent=MV[e[0]][0]+" · "+MV[e[1]][0];c.className=e[2]===0?"lw":e[2]===1?"ll":"";l.append(c)})}
 function ld(){try{return JSON.parse(localStorage.getItem("007st")||"{}")}catch(e){return{}}}
-function recordStat(m,k){if(m.mode!=="ai"||m.cheat||TRAIN)return;const o=ld(),d=o[DIF]||(o[DIF]={w:0,l:0});k===0?d.w++:d.l++;if(k===0&&DIF==="extrême")setTimeout(legend,1800);try{localStorage.setItem("007st",JSON.stringify(o))}catch(e){}showStats()}
+function recordStat(m,k){if(m.mode==="ai"&&TRAIN&&!m.cheat&&useSB()){botReport(k===0);return}if(m.mode!=="ai"||m.cheat||TRAIN)return;const o=ld(),d=o[DIF]||(o[DIF]={w:0,l:0});k===0?d.w++:d.l++;if(k===0&&DIF==="extrême")setTimeout(legend,1800);try{localStorage.setItem("007st",JSON.stringify(o))}catch(e){}showStats()}
 function showStats(){const o=ld();$("#st").textContent="Victoires / défaites — "+["facile","moyen","extrême"].map(k=>k+" "+((o[k]||{}).w||0)+"/"+((o[k]||{}).l||0)).join(" · ")}
 showStats();
 
@@ -738,9 +738,10 @@ const N={
  vest:["gilet pare-balles, tir annulé !","vest absorbed the shot!"],
  rkmatch:["Match classé","Ranked match"],frmatch:["Match entre amis","Friendly match"],
  close:["Fermer","Close"],
+ botrec:["Première partie enregistrée : tu es au classement (Elo inchangé).","First game saved: you are on the leaderboard (Elo unchanged)."],
  srvok:["Serveur connecté","Server connected"],
  botBtn:["Jouer contre le bot d’entraînement","Play the training bot"],
- botNote:["Personne en vue. Bot facile temporaire : ni Elo, ni pièces, ni classement.","Nobody around. Temporary easy bot: no Elo, no coins, not ranked."],
+ botNote:["Personne en vue. Bot facile temporaire : ni Elo ni pièces (ta 1re partie contre lui est enregistrée).","Nobody around. Temporary easy bot: no Elo or coins (your 1st game against it is saved)."],
  botName:["Bot d’entraînement","Training bot"],
  sberr:["Serveur du classé injoignable, réessaie dans un instant.","Ranked server unreachable, try again in a moment."],
  cancelled:["Connexion impossible : match annulé, bonus rendus.","Connection failed: match cancelled, perks refunded."],
@@ -1221,6 +1222,11 @@ function sbPushSoon(){clearTimeout(pushT);pushT=setTimeout(async()=>{try{await s
  let r;try{r=await rpc("set_profile",body())}catch(e){if(!/auth/i.test(e.message)&&e.code!=="28000")throw e;ACCT=null;await sbAccount();r=await rpc("set_profile",body())}
  applyServerProfile(r)}catch(e){}},500)}
 async function sbBuy(id){await sbEnsure();applyServerProfile(await rpc("buy_item",Object.assign(cred(),{p_item:id})))}
+async function botReport(won){
+ try{await sbEnsure();const g=PROF.g|0;
+  const r=await rpc("report_bot",Object.assign(cred(),{p_won:won}));
+  applyServerProfile(r);renderProf();if((PROF.g|0)>g)toast("✅ "+t2("botrec"))
+ }catch(e){}}
 function sbReport(mid,won){rpc("report_result",Object.assign(cred(),{p_match:mid,p_won:won}),true).then(r=>applyServerProfile(r&&r.profile)).catch(()=>{})}
 function sbCancel(mid){rpc("cancel_match",Object.assign(cred(),{p_match:mid})).catch(()=>{})}
 async function sbFinish(my,k){
@@ -1260,7 +1266,7 @@ async function startRankedSB(){
       b.onclick=()=>{sbQStop();closeOv();rpc("queue_leave",cred()).catch(()=>{});startBot()};
       c.insertBefore(b,x);c.insertBefore(mk("p",t2("botNote"),"note"),x)};
     if(BOTFORCE)addBot();
-    else rpc("get_leaderboard").then(l=>{if(Array.isArray(l)&&l.length<10)addBot()}).catch(()=>{q.bot=0})}
+    else rpc("get_leaderboard").then(l=>{if(Array.isArray(l)&&l.filter(x=>(x.real|0)>0).length<10)addBot()}).catch(()=>{q.bot=0})}
    if(el>300){sbQStop();closeOv();rpc("queue_leave",cred()).catch(()=>{})}
   }catch(e){}finally{q.busy=false}};
  q.t=setInterval(tick,(window.__T9&&window.__T9.pollMs)||2000);

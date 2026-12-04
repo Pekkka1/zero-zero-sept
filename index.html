@@ -223,6 +223,7 @@ h1{text-shadow:0 4px 18px #000,0 0 14px var(--acc)}
 #mmInfo{white-space:pre-line;text-align:center}
 #mmSp{animation:spin 2s linear infinite;display:block;width:fit-content;margin:4px auto}
 #toast{z-index:60}
+.ov textarea{width:100%;box-sizing:border-box;background:var(--bg);color:var(--fg);border:1px solid var(--bd);font:12px monospace;padding:6px}
 .mode.soon,.two button:disabled{opacity:.45;cursor:not-allowed;filter:grayscale(.6)}
 [hidden]{display:none!important}
 </style></head><body><main>
@@ -770,8 +771,11 @@ function applyNew(){
  $("#rkn").textContent=t2("note");$("#claim").textContent=t2("claim");
  if(!(window.claude&&claude.use)){
   const soon=ST.lang==="fr"?"🔜 Bientôt disponible":"🔜 Coming soon";
-  for(const sel of["#bRk","[data-m=online]"]){const b=$(sel);b.disabled=true;b.classList.add("soon");b.querySelector("small").textContent=soon}
-  $("#bShop").disabled=true;$("#bLb").disabled=true;$("#rkn").textContent=soon;$("#ms").textContent="";$("#code").hidden=true}
+  const b=$("#bRk");b.disabled=true;b.classList.add("soon");b.querySelector("small").textContent=soon;
+  $("#bShop").disabled=true;$("#bLb").disabled=true;$("#rkn").textContent=soon;
+  $("[data-m=online] small").textContent=TT("Entre amis : échange de 2 codes, sans serveur","With friends: swap 2 codes, no server");
+  $("#ms").textContent=TT("Tu crées un duel, tu envoies le code à ton ami (SMS, WhatsApp…), il te renvoie sa réponse.","Create a duel, send the code to your friend (text, chat…), they send you a reply.");
+  $("#code").hidden=true}
  renderProf();
 }
 $("#pName").onchange=()=>{PROF.name=$("#pName").value.replace(/[^\p{L}\p{N} _.\-]/gu,"").trim().slice(0,16);saveProf()};
@@ -967,10 +971,71 @@ function netStop(){
  try{o.room.leave()}catch(e){}
  clrPres();
 }
-async function joinMatch(name,ranked,code,pairE){
- let r=null;try{r=window.claude&&await claude.use("room")}catch(e){}
+/* ----- duel sans serveur (hors claude.ai) : WebRTC, échange de deux codes ----- */
+const hasClaude=()=>!!(window.claude&&claude.use);
+const TT=(a,b)=>ST.lang==="fr"?a:b;
+const RTC_CFG={iceServers:[{urls:"stun:stun.l.google.com:19302"},{urls:"stun:stun.cloudflare.com:3478"}]};
+const b64u=u=>{let s="";for(let i=0;i<u.length;i+=8192)s+=String.fromCharCode.apply(null,u.subarray(i,i+8192));return btoa(s).replace(/\+/g,"-").replace(/\//g,"_").replace(/=+$/,"")};
+async function encCode(o){const st=new Blob([JSON.stringify(o)]).stream().pipeThrough(new CompressionStream("deflate-raw"));return b64u(new Uint8Array(await new Response(st).arrayBuffer()))}
+async function decCode(s){s=String(s).trim().replace(/\s+/g,"").replace(/-/g,"+").replace(/_/g,"/");
+ const u=Uint8Array.from(atob(s),c=>c.charCodeAt(0)),st=new Blob([u]).stream().pipeThrough(new DecompressionStream("deflate-raw"));
+ const o=JSON.parse(await new Response(st).text());
+ if(!o||(o.type!=="offer"&&o.type!=="answer")||typeof o.sdp!=="string"||o.sdp.length>20000)throw new Error("bad");return{type:o.type,sdp:o.sdp}}
+const iceDone=pc=>new Promise(r=>{if(pc.iceGatheringState==="complete")return r();
+ pc.addEventListener("icegatheringstatechange",()=>pc.iceGatheringState==="complete"&&r());setTimeout(r,5000)});
+function p2pRoom(pc,dc){
+ const h={};let gone=false;
+ const fire=(t,d)=>(h[t]||[]).slice().forEach(f=>{try{f({data:d,peer:"p2p",isMe:false})}catch(e){}});
+ const lost=()=>{if(gone)return;gone=true;fire("lv",{mn:ON?ON.mn:1})};
+ dc.onmessage=e=>{if(typeof e.data!=="string"||e.data.length>4000)return;try{const m=JSON.parse(e.data);if(m&&typeof m.t==="string")fire(m.t,m.d)}catch(x){}};
+ dc.onclose=lost;
+ pc.onconnectionstatechange=()=>{if(pc.connectionState==="failed"||pc.connectionState==="closed")lost()};
+ return{emit:(t,d)=>{try{if(dc.readyState==="open")dc.send(JSON.stringify({t,d}))}catch(e){}return Promise.resolve()},
+  on:(t,f)=>{(h[t]=h[t]||[]).push(f);return()=>{h[t]=(h[t]||[]).filter(x=>x!==f)}},
+  leave:()=>{gone=true;try{pc.close()}catch(e){}}}}
+function p2pDialog(){return new Promise((resolve,reject)=>{
+ const c=ovBox("p2p",true);document.getElementById("p2p").onclick=null;
+ let pc=null;
+ const note=mk("p","","note"),say=t=>{note.textContent=t};
+ const fail=()=>{try{pc&&pc.close()}catch(e){}closeOv();reject(new Error("cancel"))};
+ const done=dc=>{closeOv();resolve(p2pRoom(pc,dc))};
+ const box=ro=>{const t=mk("textarea");t.rows=4;t.readOnly=!!ro;t.spellcheck=false;t.autocapitalize="off";return t};
+ const copyBtn=(get,msg)=>{const b=mk("button","📋 "+TT("Copier","Copy"));b.onclick=async()=>{const v=get();try{await navigator.clipboard.writeText(v)}catch(e){}say(msg)};return b};
+ function home(){c.textContent="";
+  c.append(mk("h2","📮 "+TT("Duel entre amis, sans serveur","Friends duel, no server")),
+   mk("p",TT("Vous vous échangez deux codes (SMS, WhatsApp, mail…). Gardez cette page ouverte pendant l’échange.","You swap two codes (text, chat, mail…). Keep this page open during the exchange."),"note"));
+  const a=mk("button","🕵️ "+TT("Créer un duel","Create a duel")),b=mk("button","📬 "+TT("Rejoindre un duel","Join a duel")),x=mk("button",t2("cancel"));
+  a.onclick=host;b.onclick=guest;x.onclick=fail;c.append(a,b,x)}
+ async function host(){c.textContent="";c.append(mk("h2","1/2 · "+TT("Envoie ce code à ton ami","Send this code to your friend")),note);say(TT("Création du code…","Creating code…"));
+  try{pc=new RTCPeerConnection(RTC_CFG);const dc=pc.createDataChannel("007");dc.onopen=()=>done(dc);
+   await pc.setLocalDescription(await pc.createOffer());await iceDone(pc);
+   const code=await encCode({type:pc.localDescription.type,sdp:pc.localDescription.sdp});
+   const t=box(true);t.value=code;t.onclick=()=>t.select();
+   const t2b=box(false);t2b.placeholder=TT("2/2 · Colle ici le code de réponse de ton ami","2/2 · Paste your friend’s reply code here");
+   const go=mk("button","🔗 "+TT("Connecter","Connect"));
+   go.onclick=async()=>{try{say(TT("Connexion…","Connecting…"));await pc.setRemoteDescription(await decCode(t2b.value))}catch(e){say(TT("Code invalide.","Invalid code."))}};
+   const x=mk("button",t2("cancel"));x.onclick=fail;
+   say(TT("Code prêt. Copie-le et envoie-le à ton ami.","Code ready. Copy it and send it to your friend."));
+   c.append(t,copyBtn(()=>code,TT("Copié ! Envoie-le à ton ami.","Copied! Send it to your friend.")),t2b,go,x)
+  }catch(e){say(TT("Impossible de créer la connexion sur cet appareil.","Couldn’t create a connection on this device."))}}
+ async function guest(){c.textContent="";c.append(mk("h2",TT("Colle le code de ton ami","Paste your friend’s code")),note);
+  const t=box(false);t.placeholder=TT("Code reçu","Received code");
+  const go=mk("button","📨 "+TT("Générer ma réponse","Generate my reply")),out=box(true),x=mk("button",t2("cancel"));out.hidden=true;x.onclick=fail;
+  const cp=copyBtn(()=>out.value,TT("Copié ! Renvoie-le à ton ami, la partie démarre toute seule.","Copied! Send it back, the game starts by itself."));cp.hidden=true;
+  go.onclick=async()=>{try{say(TT("Création de la réponse…","Creating reply…"));
+    const offer=await decCode(t.value);if(offer.type!=="offer")throw new Error("bad");
+    pc=new RTCPeerConnection(RTC_CFG);pc.ondatachannel=e=>{e.channel.onopen=()=>done(e.channel)};
+    await pc.setRemoteDescription(offer);await pc.setLocalDescription(await pc.createAnswer());await iceDone(pc);
+    out.value=await encCode({type:pc.localDescription.type,sdp:pc.localDescription.sdp});out.hidden=false;cp.hidden=false;out.onclick=()=>out.select();
+    say(TT("Copie cette réponse et renvoie-la à ton ami.","Copy this reply and send it back to your friend."))
+   }catch(e){say(TT("Code invalide.","Invalid code."))}};
+  c.append(t,go,out,cp,x)}
+ home()})}
+async function joinMatch(name,ranked,code,pairE,pre){
+ let nr=pre||null;
+ if(!nr){let r=null;try{r=window.claude&&await claude.use("room")}catch(e){}
  if(!r||typeof r.join!=="function")return false;
- let nr;try{nr=await r.join(name)}catch(e){return false}
+ try{nr=await r.join(name)}catch(e){return false}}
  const decl=ranked?PROF.eq.filter(id=>PROF.inv[id]>0).slice(0,2):[];
  ON={room:nr,rid:name,ranked,pairE,opp:null,mn:1,decl,mypk:null,t:Date.now(),last:Date.now(),code:code||"",subs:[],hb:0};
  const o=ON;
@@ -1039,6 +1104,10 @@ async function startRanked(){
 
 /* ----- non classé : salle à code ----- */
 async function startFriends(){
+ if(!hasClaude()){
+  if(!PROF.name){PROF.name="Agent"+(100+Math.floor(Math.random()*900));saveProf()}
+  let room=null;try{room=await p2pDialog()}catch(e){return}
+  if(!await joinMatch("p2p",false,"",undefined,room))toast(t2("nored"));return}
  const code=$("#code").value.trim().toLowerCase().replace(/[^a-z0-9_.-]/g,"").slice(0,12);
  if(!code){$("#ms").textContent=t2("code");return}
  if(!PROF.name){PROF.name="Agent"+(100+Math.floor(Math.random()*900));saveProf()}

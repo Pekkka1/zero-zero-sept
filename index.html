@@ -733,6 +733,7 @@ const N={
  poor:["Pas assez de pièces.","Not enough coins."],max2:["2 bonus équipés au maximum.","At most 2 perks equipped."],
  lbempty:["Classement indisponible : la base de données n’est pas accessible depuis cette page.","Leaderboard unavailable: the database can’t be reached from this page."],
  lbload:["Chargement…","Loading…"],
+ lbnone:["Aucun joueur classé pour l’instant. Joue un match classé pour être le premier ! 🏆","No ranked players yet. Play a ranked match to be the first! 🏆"],
  vest:["gilet pare-balles, tir annulé !","vest absorbed the shot!"],
  rkmatch:["Match classé","Ranked match"],frmatch:["Match entre amis","Friendly match"],
  close:["Fermer","Close"],
@@ -934,7 +935,7 @@ async function openLb(){
   row.append(mk("span",(i+1)+".","iic"),mk("div","",""),mk("b",TIERS[t][1]+" "+(Number(r.e)||0)));
   row.children[1].append(mk("b",av+" "+nm),mk("small",(TTS.includes(r.tt)&&r.tt?titleText(r.tt)+" · ":"")+(Number(r.w)||0)+"V/"+(Number(r.l)||0)+"D"));
   body.append(row)});
- if(!rows.length)body.append(mk("p",t2("lbempty"),"note"));
+ if(!rows.length)body.append(mk("p",t2("lbnone"),"note"));
 }
 
 /* résultat classé */

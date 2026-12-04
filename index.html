@@ -1,6 +1,14 @@
 <!doctype html>
 <html lang="fr"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#0b0f14">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="007">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icon-192.png">
+<link rel="apple-touch-icon" href="icon-192.png">
 <title>007 – Zéro, zéro, sept</title>
 <link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin><link href="https://fonts.googleapis.com/css2?family=Orbitron:wght@600;800&family=Rajdhani:wght@500;600;700&display=swap" rel="stylesheet">
 <style>
@@ -226,10 +234,92 @@ h1{text-shadow:0 4px 18px #000,0 0 14px var(--acc)}
 .ov textarea{width:100%;box-sizing:border-box;background:var(--bg);color:var(--fg);border:1px solid var(--bd);font:12px monospace;padding:6px}
 .mode.soon,.two button:disabled{opacity:.45;cursor:not-allowed;filter:grayscale(.6)}
 [hidden]{display:none!important}
+/* ===== Adaptation PC / tablette / téléphone ===== */
+html{-webkit-text-size-adjust:100%;overscroll-behavior-y:none}
+body{min-height:100vh;min-height:100dvh}
+button,.mode,.seg label,summary{touch-action:manipulation;-webkit-tap-highlight-color:transparent}
+button{min-height:44px}
+#game{-webkit-user-select:none;user-select:none;-webkit-touch-callout:none}
+#menu{display:flex;flex-direction:column;gap:12px}
+#game{display:flex;flex-direction:column;gap:12px}
+.stage,.ctl{display:flex;flex-direction:column;gap:12px;min-width:0}
+main{padding-left:max(16px,env(safe-area-inset-left));padding-right:max(16px,env(safe-area-inset-right));padding-bottom:max(16px,env(safe-area-inset-bottom))}
+.pan button{min-height:76px}
+
+.top{padding-right:52px}
+/* tablette en portrait et petit écran large */
+@media (min-width:700px){main{max-width:720px}.pan button{min-height:96px}.pan button span{font-size:38px}}
+
+/* petits téléphones, écran court en portrait */
+@media (max-height:720px) and (orientation:portrait){
+ main{padding-top:8px;padding-bottom:8px;gap:8px}
+ h1{font-size:22px;margin:0}
+ #game,.stage,.ctl{gap:8px}
+ .pl{padding:8px 10px 6px 14px;gap:4px}.pl:nth-child(2){padding:8px 14px 6px 10px}
+ .pl .w{font-size:16px}#a0,#a1{font-size:14px;min-height:22px}
+ .arena{min-height:84px;padding:6px}.arena>span{font-size:40px;min-height:48px}.arena #beat{font-size:18px;min-width:100px}
+ #msg{min-height:26px;font-size:15px}#log{min-height:20px}
+ .pan button{min-height:64px;padding:6px}.pan button span{font-size:26px}
+ .top{font-size:11px}.lg{transform:scale(.8);transform-origin:center}
+}
+@media (max-height:620px) and (orientation:portrait){
+ body:has(#game:not([hidden])) h1{display:none}
+ .pan button{min-height:54px}.arena{min-height:70px}.arena>span{font-size:34px;min-height:40px}
+ .pl .w{font-size:14px}.pl small{font-size:11px;padding:1px 8px}#log{display:none}
+}
+@media (max-width:360px){
+ main{padding-left:max(10px,env(safe-area-inset-left));padding-right:max(10px,env(safe-area-inset-right))}
+ .pan button{font-size:12px}.pl b{font-size:13px}
+}
+
+/* téléphone en paysage : tout tient sans défiler */
+@media (orientation:landscape) and (max-height:560px){
+ body:has(#game:not([hidden])) h1{display:none}
+ main{max-width:none;padding:6px max(12px,env(safe-area-inset-left)) 6px max(12px,env(safe-area-inset-right))}
+ #game:not([hidden]){display:grid;grid-template-columns:minmax(0,1.15fr) minmax(0,1fr);grid-template-rows:auto auto 1fr;column-gap:12px;row-gap:6px;min-height:calc(100dvh - 12px)}
+ .top{grid-column:1/-1;font-size:11px;padding-right:52px}
+ .sb{grid-column:1;gap:6px}
+ .stage{grid-column:1;gap:6px;min-height:0}
+ .ctl{grid-column:2;grid-row:2/4;gap:6px}
+ .ctl .pan{flex:1;grid-auto-rows:1fr}
+ .ctl .pan button{min-height:0;height:100%;padding:4px;justify-content:center}
+ .pl{padding:6px 8px 4px 12px;gap:2px}.pl:nth-child(2){padding:6px 12px 4px 8px}
+ .pl b{font-size:12px}.pl .w{font-size:14px}#a0,#a1{font-size:12px;min-height:0}
+ .lg{display:none}
+ .arena{min-height:70px;padding:4px}.arena>span{font-size:34px;min-height:40px}.arena #beat{font-size:15px;min-width:80px}
+ #msg{min-height:20px;font-size:13px}#log{min-height:16px}
+ .pan small{display:none}
+ .row button{min-height:36px;padding:4px}
+ .ov .card{max-height:96dvh}
+}
+
+/* PC et tablette en paysage : deux colonnes */
+@media (min-width:900px) and (min-height:561px){
+ main{max-width:1100px}
+ #menu{display:block;column-count:2;column-gap:16px;max-width:980px;margin:0 auto;width:100%}
+ #menu>*{break-inside:avoid;margin-bottom:14px}
+ #menu>.hero,#menu>.foot,#menu>details,#menu>.cheats{column-span:all}
+ #game:not([hidden]){display:grid;grid-template-columns:minmax(0,1.2fr) minmax(0,1fr);column-gap:20px;row-gap:14px;align-items:start}
+ .top{grid-column:1/-1;font-size:13px}
+ .sb{grid-column:1/-1;gap:16px}
+ .pl{padding:16px 18px 12px 22px}.pl:nth-child(2){padding:16px 22px 12px 18px}
+ .pl b{font-size:17px}.pl .w{font-size:24px}#a0,#a1{font-size:20px}
+ .stage{grid-column:1}.ctl{grid-column:2}
+ .arena{min-height:200px}.arena>span{font-size:84px;min-height:100px}.arena #beat{font-size:30px;min-width:180px}
+ #msg{font-size:18px;min-height:56px}
+ .ctl .pan{gap:12px}.ctl .pan button{min-height:150px;font-size:18px}.ctl .pan button span{font-size:52px}
+ .ctl .pan small{font-size:14px}
+ .ctl .row button{min-height:52px;font-size:17px}
+}
+@media (min-width:1400px) and (min-height:760px){
+ main{max-width:1240px}
+ .arena{min-height:240px}.arena>span{font-size:100px}
+ .ctl .pan button{min-height:180px;font-size:20px}.ctl .pan button span{font-size:60px}
+}
 </style></head><body><main>
 <h1>0️⃣ 0️⃣ 7️⃣</h1>
 
-<section id="menu" style="display:flex;flex-direction:column;gap:12px">
+<section id="menu">
 <header class="hero"><p class="kick">Le jeu de la récré</p><p class="sub">Recharge, tire, protège-toi. 5 munitions maximum.</p></header>
 
 <div class="tile">
@@ -277,19 +367,23 @@ h1{text-shadow:0 4px 18px #000,0 0 14px var(--acc)}
 <p><b>Classé :</b> adversaire trouvé automatiquement, Elo à gagner ou à perdre, pièces selon ton rang, boutique de bonus. Quitter un match classé compte comme une défaite. Les coups sont chiffrés : personne ne peut lire le tien avant d’avoir joué.</p></details>
 </section>
 
-<section id="game" hidden style="display:flex;flex-direction:column;gap:12px">
+<section id="game" hidden>
 <div class="top"><span id="tn"></span><span>Premier à 2 manches</span></div>
 <div class="sb">
 <div class="pl"><i class="lg" id="l0"></i><b id="n0"></b><span class="w" id="w0"></span><span id="a0"></span><small id="s0"></small></div>
 <div class="pl"><i class="lg" id="l1"></i><b id="n1"></b><span class="w" id="w1"></span><span id="a1"></span><small id="s1"></small></div>
 </div>
+<div class="stage">
 <div class="arena"><span id="m0"></span><div id="beat"></div><span id="m1"></span></div>
 <p id="msg"></p>
 <div id="log"></div>
+</div>
+<div class="ctl">
 <div class="pan" id="pan0"></div>
 <div class="pan" id="pan1"></div>
 <button id="claim" hidden></button>
 <div class="row"><button id="again" hidden style="flex:1">🔁 Rejouer</button><button id="back" style="flex:1">⬅️ Menu</button></div>
+</div>
 </section>
 </main>
 <button id="gear" aria-label="Settings">⚙️</button>
@@ -1292,6 +1386,12 @@ addEventListener("pagehide",()=>{try{if(S&&S.srv&&S.ranked&&!S.over&&!S.rated&&A
 (function(){let p=null;try{p=JSON.parse(localStorage.getItem("007pend")||"null")}catch(e){}
  if(p&&Number.isFinite(p.e)){try{localStorage.removeItem("007pend")}catch(e){}applyRanked(false,Math.max(0,Math.min(4000,p.e)));toast(t2("pend"))}
  if(TAMPER)toast(t2("tamper"));saveLocal()})();
+document.addEventListener("keydown",e=>{
+ if(e.key!=="Escape")return;
+ const st=$("#set");if(st&&!st.hidden){$("#setX").click();return}
+ const o=document.querySelector(".ov");if(!o)return;
+ if(o.id==="mm"||o.id==="p2p"){const b=o.querySelector("button:last-of-type");if(b)b.click();return}
+ closeOv()});
 NEWREADY=true;applyNew();
 if(useSB()&&ACCT)sbEnsure().catch(()=>{});
 if(window.__T9)window.__T9.ev=x=>eval(x);

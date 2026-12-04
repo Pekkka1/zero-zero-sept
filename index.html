@@ -422,7 +422,7 @@ document.querySelectorAll("input[name=dif]").forEach(r=>r.onchange=()=>{$("#dn")
 $("#dn").textContent=DN.moyen;
 
 /* Code secret, sons, stats */
-function cheat(n){return !!S&&S.mode==="ai"&&!$("#ch").hidden&&$("#c"+n).checked}
+function cheat(n){return !ON&&!!S&&S.mode==="ai"&&!$("#ch").hidden&&$("#c"+n).checked}
 function xray(){S.aiPre=null;if(cheat(2))S.aiPre=aiMove(null)}
 let SND=true,AC=null,ci=0;
 function ac(){AC=AC||new(window.AudioContext||window.webkitAudioContext)();if(AC.state==="suspended")AC.resume();return AC}
@@ -431,7 +431,7 @@ function beep(f,d=.12,t="square",v=.07){if(ST.sfx<=0)return;try{const a=ac(),o=a
 function toast(t){let e=$("#toast");if(!e){e=document.createElement("div");e.id="toast";document.body.append(e)}e.textContent=t;e.hidden=false;clearTimeout(toast.t);toast.t=setTimeout(()=>e.hidden=true,2600)}
 const CODE=["0","0","7","0","0","7","7"];
 function codeKey(c){ci=c===CODE[ci]?ci+1:(c===CODE[0]?1:0);if(ci===CODE.length){ci=0;unlock()}}
-function unlock(){const was=!$("#ch").hidden;$("#ch").hidden=false;toast(was?"🕶️ Mode agent déjà activé":"🕶️ Code accepté : mode agent secret !");[523,659,784,1047].forEach((f,k)=>setTimeout(()=>beep(f,.15,"triangle"),k*110))}
+function unlock(){if(ON||(S&&S.mode==="online"))return;const was=!$("#ch").hidden;$("#ch").hidden=false;toast(was?"🕶️ Mode agent déjà activé":"🕶️ Code accepté : mode agent secret !");[523,659,784,1047].forEach((f,k)=>setTimeout(()=>beep(f,.15,"triangle"),k*110))}
 document.addEventListener("keydown",e=>{if(/^[0-9]$/.test(e.key)&&!(document.activeElement&&document.activeElement.tagName==="INPUT"))codeKey(e.key)});
 $("h1").textContent="";["0\uFE0F\u20E3","0\uFE0F\u20E3","7\uFE0F\u20E3"].forEach((t,k)=>{const s=document.createElement("span");s.textContent=t;s.onclick=()=>{codeKey(k<2?"0":"7");tap7(k);tapL(k)};$("h1").append(s," ")});
 /* Easter egg : tape « bond » dans le menu, ou touche le 7 du titre 7 fois de suite */
@@ -641,6 +641,7 @@ const N={
  vest:["gilet pare-balles, tir annulé !","vest absorbed the shot!"],
  rkmatch:["Match classé","Ranked match"],frmatch:["Match entre amis","Friendly match"],
  close:["Fermer","Close"],
+ nocheat:["Mode agent secret désactivé : interdit en ligne.","Secret agent mode disabled: not allowed online."],
  auto:["Temps écoulé : coup choisi au hasard.","Time’s up: random move played."],
  timer:["Joue vite : {s} s","Hurry: {s}s"],
  tamper:["Profil modifié détecté : il a été réinitialisé.","Tampered profile detected: it was reset."],
@@ -972,6 +973,8 @@ function netStop(){
  clrPres();
 }
 /* ----- duel sans serveur (hors claude.ai) : WebRTC, échange de deux codes ----- */
+function noCheats(){const on=!$("#ch").hidden||["c1","c2","c3"].some(n=>$("#"+n).checked);
+ ["c1","c2","c3"].forEach(n=>{$("#"+n).checked=false});$("#ch").hidden=true;if(on)toast(t2("nocheat"))}
 const hasClaude=()=>!!(window.claude&&claude.use);
 const TT=(a,b)=>ST.lang==="fr"?a:b;
 const RTC_CFG={iceServers:[{urls:"stun:stun.l.google.com:19302"},{urls:"stun:stun.cloudflare.com:3478"}]};
@@ -1070,6 +1073,7 @@ function p2pDialog(){return new Promise((resolve,reject)=>{
   c.append(t,go,out,cp,x)}
  home()})}
 async function joinMatch(name,ranked,code,pairE,pre){
+ noCheats();
  let nr=pre||null;
  if(!nr){let r=null;try{r=window.claude&&await claude.use("room")}catch(e){}
  if(!r||typeof r.join!=="function")return false;
@@ -1129,6 +1133,7 @@ async function matched(code,pe){
  if(!await joinMatch("r"+code,true,code,pe))toast(t2("nored"));
 }
 async function startRanked(){
+ noCheats();
  await ensureDb();
  let r=null;try{r=window.claude&&await claude.use("room")}catch(e){}
  if(!r||typeof r.onPeers!=="function"||typeof r.presence!=="function"||typeof r.peers!=="function"){$("#rkn").textContent=window.__EXT?t2("webonly"):t2("nored");return}
@@ -1142,6 +1147,7 @@ async function startRanked(){
 
 /* ----- non classé : salle à code ----- */
 async function startFriends(){
+ noCheats();
  if(!hasClaude()){
   if(!PROF.name){PROF.name="Agent"+(100+Math.floor(Math.random()*900));saveProf()}
   const code=$("#code").value.trim().toLowerCase().replace(/[^a-z0-9]/g,"").slice(0,12);
@@ -1154,6 +1160,7 @@ async function startFriends(){
  if(!await joinMatch("007-"+code,false,code)){$("#ms").textContent=window.__EXT?"":t2("nored")}
 }
 async function startManual(){
+ noCheats();
  if(!PROF.name){PROF.name="Agent"+(100+Math.floor(Math.random()*900));saveProf()}
  let room=null;try{room=await p2pDialog()}catch(e){return}
  if(!await joinMatch("p2p",false,"",undefined,room))toast(t2("nored"))}

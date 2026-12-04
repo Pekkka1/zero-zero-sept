@@ -324,7 +324,7 @@ function newMatch(mode){
   $("#beat").textContent="0, 0, 7 ?";$("#m0").textContent=$("#m1").textContent="";
   $("#log").textContent="";$("#msg").className="";$("#game").classList.remove("phase2");S.cheat=mode==="ai"&&[1,2,3].some(n=>cheat(n));S.a=[cheat(1)?1:0,0];xray();
   if(mode==="online"&&ON){
-    S.ranked=!!ON.ranked;S.rid=ON.rid;S.mn=ON.mn;S.net={mc:{},tc:{},tr:{},pend:{},sent:{}};S.opp=ON.opp;S.pk=null;ON.last=Date.now();
+    S.ranked=!!ON.ranked;S.rid=ON.rid;S.mn=ON.mn;S.net={mc:{},tc:{},tr:{},pend:{},sent:{}};S.opp=ON.opp;S.pk=null;S.srv=ON.srv||null;ON.last=Date.now();
     $("#again").textContent="🔁 "+tr("again");$("#claim").hidden=true;
     $("#l0").textContent=PROF.av;$("#n0").textContent=PROF.name||"Toi";
     if(ON.opp){
@@ -641,6 +641,11 @@ const N={
  vest:["gilet pare-balles, tir annulé !","vest absorbed the shot!"],
  rkmatch:["Match classé","Ranked match"],frmatch:["Match entre amis","Friendly match"],
  close:["Fermer","Close"],
+ sberr:["Serveur du classé injoignable, réessaie dans un instant.","Ranked server unreachable, try again in a moment."],
+ cancelled:["Connexion impossible : match annulé, bonus rendus.","Connection failed: match cancelled, perks refunded."],
+ pending:["Résultat en cours de validation…","Validating the result…"],
+ disp:["Résultat contesté : aucun changement.","Disputed result: no change."],
+ nofarm:["Trop de matchs contre ce même adversaire aujourd’hui : sans Elo ni pièces.","Too many matches against the same opponent today: no Elo or coins."],
  nocheat:["Mode agent secret désactivé : interdit en ligne.","Secret agent mode disabled: not allowed online."],
  auto:["Temps écoulé : coup choisi au hasard.","Time’s up: random move played."],
  timer:["Joue vite : {s} s","Hurry: {s}s"],
@@ -756,7 +761,7 @@ function dbSave(){if(!DBH||!UID)return;wq=wq.then(async()=>{try{
  const be={n:PROF.name||"Agent",e:PROF.elo,w:PROF.w,l:PROF.l,av:PROF.av,tt:PROF.tt};be.s=bseal(be);be.u=Date.now();
  await DBH.doc("board/"+UID).set(be);
 }catch(e){}})}
-function saveProf(){PROF.rev++;saveLocal();dbSave();renderProf()}
+function saveProf(){PROF.rev++;saveLocal();dbSave();renderProf();if(useSB())sbPushSoon()}
 
 function renderProf(){
  const t=tierIdx(PROF.elo);
@@ -773,8 +778,9 @@ function applyNew(){
  $("#rkn").textContent=t2("note");$("#claim").textContent=t2("claim");
  if(!(window.claude&&claude.use)){
   const soon=ST.lang==="fr"?"🔜 Bientôt disponible":"🔜 Coming soon";
-  const b=$("#bRk");b.disabled=true;b.classList.add("soon");b.querySelector("small").textContent=soon;
-  $("#bShop").disabled=true;$("#bLb").disabled=true;$("#rkn").textContent=soon;
+  if(!SB_ON){const b=$("#bRk");b.disabled=true;b.classList.add("soon");b.querySelector("small").textContent=soon;
+   $("#bShop").disabled=true;$("#bLb").disabled=true;$("#rkn").textContent=soon}
+  else $("#rkn").textContent=TT("Ton compte et tes pièces sont enregistrés sur le serveur du jeu (liés à ce navigateur).","Your account and coins are stored on the game server (tied to this browser).");
   $("#ms").textContent=TT("Entrez le même code pour vous retrouver dans la même salle.","Enter the same code to meet in the same room.");
   const mb=$("#bManual");mb.hidden=false;mb.textContent="📮 "+TT("Mode sans serveur (échange de 2 codes)","Serverless mode (swap 2 codes)")}
  renderProf();
@@ -790,6 +796,7 @@ function confirmBox(text,ok,no){return new Promise(res=>{const c=ovBox("cf");c.a
 /* boutique */
 function openShop(){
  ensureDb();
+ if(useSB()&&Date.now()-(openShop.t||0)>20000){openShop.t=Date.now();sbEnsure().then(()=>{if(document.getElementById("shop"))openShop()}).catch(()=>toast(t2("sberr")))}
  const c=ovBox("shop",true);
  const draw=()=>{c.textContent="";
   const h=mk("div","","shh");h.append(mk("h2","🛒 "+t2("shop")),mk("b","🪙 "+PROF.coins));c.append(h);
@@ -799,13 +806,13 @@ function openShop(){
    const bt=mk("div","","btns");
    if(x.k==="c"){
     tx.append(mk("small",t2("owned",{n:PROF.inv[x.id]})));
-    const buy=mk("button",t2("buy")+" · 🪙"+x.p);buy.onclick=()=>{if(PROF.coins<x.p){toast(t2("poor"));return}PROF.coins-=x.p;PROF.sp+=x.p;PROF.inv[x.id]++;saveProf();draw()};bt.append(buy);
+    const buy=mk("button",t2("buy")+" · 🪙"+x.p);buy.onclick=()=>{if(useSB()){sbBuy(x.id).then(draw).catch(e=>toast(/coins/.test(e.message)?t2("poor"):t2("sberr")));return}if(PROF.coins<x.p){toast(t2("poor"));return}PROF.coins-=x.p;PROF.sp+=x.p;PROF.inv[x.id]++;saveProf();draw()};bt.append(buy);
     if(PROF.inv[x.id]>0){const on=PROF.eq.includes(x.id),eq=mk("button",on?t2("equipped"):t2("equip"));if(on)eq.className="sel";
      eq.onclick=()=>{if(on)PROF.eq=PROF.eq.filter(i=>i!==x.id);else{if(PROF.eq.length>=2){toast(t2("max2"));return}PROF.eq.push(x.id)}saveProf();draw()};bt.append(eq)}
    }else{
     const has=PROF.own.includes(x.id)||(x.k==="a"&&x.ic==="🕵️");
     const on=x.k==="a"?PROF.av===x.ic:PROF.tt===x.id;
-    if(!has){const buy=mk("button",t2("buy")+" · 🪙"+x.p);buy.onclick=()=>{if(PROF.coins<x.p){toast(t2("poor"));return}PROF.coins-=x.p;PROF.sp+=x.p;PROF.own.push(x.id);saveProf();draw()};bt.append(buy)}
+    if(!has){const buy=mk("button",t2("buy")+" · 🪙"+x.p);buy.onclick=()=>{if(useSB()){sbBuy(x.id).then(draw).catch(e=>toast(/coins/.test(e.message)?t2("poor"):t2("sberr")));return}if(PROF.coins<x.p){toast(t2("poor"));return}PROF.coins-=x.p;PROF.sp+=x.p;PROF.own.push(x.id);saveProf();draw()};bt.append(buy)}
     else{const eq=mk("button",on?t2("equipped"):t2("equip"));if(on)eq.className="sel";
      eq.onclick=()=>{if(x.k==="a")PROF.av=x.ic;else PROF.tt=on?"":x.id;saveProf();draw()};bt.append(eq)}
    }
@@ -823,7 +830,7 @@ async function openLb(){
  const x=mk("button",t2("close"));x.onclick=closeOv;c.append(x);
  body.append(mk("p",t2("lbload"),"note"));
  let rows=null;
- try{if(DBH){const s=await DBH.collection("board").orderBy("e","desc").limit(20).get();rows=s.docs.map(d=>d.data()).filter(okRow)}}catch(e){}
+ try{if(useSB()){rows=(await rpc("get_leaderboard")).map(r=>({n:r.name,e:r.elo,w:r.wins,l:r.losses,av:r.avatar,tt:r.title}))}else if(DBH){const s=await DBH.collection("board").orderBy("e","desc").limit(20).get();rows=s.docs.map(d=>d.data()).filter(okRow)}}catch(e){}
  body.textContent="";
  if(!rows){body.append(mk("p",t2("lbempty"),"note"));return}
  rows.forEach((r,i)=>{const t=tierIdx(Number(r.e)||0),row=mk("div","","item lbr");
@@ -851,6 +858,7 @@ function showResult(r,won){
  c.append(mk("p",(r.d>=0?"+":"")+r.d+" Elo  →  "+r.now,"bigp"));
  c.append(mk("p",TIERS[r.nt][1]+" "+tierName(r.nt)+(r.nt>r.ot?" · "+t2("promo",{t:tierName(r.nt)}):r.nt<r.ot?" · "+t2("demo",{t:tierName(r.nt)}):"")));
  c.append(mk("p","+"+r.coins+" 🪙 "+t2("coinsg")+" · "+PROF.coins+" 🪙"));
+ if(r.note)c.append(mk("p",r.note,"note"));
  const row=mk("div","","row");
  const a=mk("button","🔍 "+t2("again2")),s=mk("button","🛒 "+t2("shop")),b=mk("button","⬅️ "+tr("menu"));
  a.onclick=()=>{closeOv();$("#again").click()};s.onclick=openShop;b.onclick=()=>{closeOv();leave()};
@@ -921,15 +929,19 @@ const cleanHi=(d,peer)=>{const pk={res:0,vest:0,dbl:0};(Array.isArray(d.pk)?d.pk
   av:AVS.includes(d.av)?d.av:"🕵️",tt:TTS.includes(d.tt)?d.tt:"",rk:!!d.rk,pk}};
 const myHi=()=>({name:PROF.name,elo:PROF.elo,av:PROF.av,tt:PROF.tt,rk:!!ON.ranked,pk:ON.decl,mn:ON.mn});
 function onHi(m){const d=data(m);if(m.isMe||!d||!ON||ON.opp||flood(m.peer))return;
- ON.opp=cleanHi(d,m.peer);if(ON.ranked&&Number.isFinite(ON.pairE))ON.opp.elo=ON.pairE;ON.last=Date.now();
+ ON.opp=cleanHi(d,m.peer);if(ON.ranked&&Number.isFinite(ON.pairE))ON.opp.elo=ON.pairE;
+ if(ON.srv){const sv=ON.srv.opp||{},pk={res:0,vest:0,dbl:0};(Array.isArray(sv.perks)?sv.perks:[]).forEach(k=>{if(k in pk)pk[k]=1});
+  ON.opp={peer:m.peer,name:String(sv.name||"Agent").replace(/[^\p{L}\p{N} _.\-]/gu,"").slice(0,16)||"Agent",elo:Number.isFinite(sv.elo)?sv.elo:1000,
+   av:AVS.includes(sv.av)?sv.av:"🕵️",tt:TTS.includes(sv.tt)?sv.tt:"",rk:true,pk}}ON.last=Date.now();
  emitON("hi",myHi());
  startOnlineMatch()}
 function startOnlineMatch(){
  const o=ON;o.ranked=!!(o.ranked&&o.opp.rk);
  const pk={res:0,vest:0,dbl:0};
- if(o.ranked){o.decl.forEach(id=>{if(PROF.inv[id]>0){PROF.inv[id]--;pk[id]=1}});PROF.eq=PROF.eq.filter(id=>PROF.inv[id]>0);saveProf()}
+ if(o.srv){(Array.isArray(o.srv.my_perks)?o.srv.my_perks:[]).forEach(k=>{if(k in pk)pk[k]=1})}
+ else if(o.ranked){o.decl.forEach(id=>{if(PROF.inv[id]>0){PROF.inv[id]--;pk[id]=1}});PROF.eq=PROF.eq.filter(id=>PROF.inv[id]>0);saveProf()}
  o.mypk=pk;
- if(o.ranked)try{localStorage.setItem("007pend",JSON.stringify({e:o.opp.elo,t:Date.now()}))}catch(e){}
+ if(o.ranked&&!o.srv)try{localStorage.setItem("007pend",JSON.stringify({e:o.opp.elo,t:Date.now()}))}catch(e){}
  newMatch("online");
  toast((o.ranked?"🏆 "+t2("rkmatch"):"🤝 "+t2("frmatch"))+" · "+o.opp.name);
 }
@@ -945,6 +957,7 @@ function onlineEnd(my,k){
  if(my.rated)return;my.rated=true;$("#claim").hidden=true;try{localStorage.removeItem("007pend")}catch(e){}
  $("#again").hidden=false;
  if(!my.ranked||!my.opp)return;
+ if(my.srv){$("#again").textContent="🔍 "+t2("again2");sbFinish(my,k);return}
  const r=applyRanked(k===0,my.opp.elo);
  $("#again").textContent="🔍 "+t2("again2");
  setTimeout(()=>{if(S===my&&!document.getElementById("res"))showResult(r,k===0)},1700);
@@ -1008,7 +1021,7 @@ function peerRoom(peer,conn){
  const L=linkRoom(s=>{if(conn.open)conn.send(s)},()=>{try{conn.close()}catch(e){}try{peer.destroy()}catch(e){}});
  conn.on("data",d=>L.in(d));conn.on("close",L.lost);conn.on("error",L.lost);
  return L.room}
-function peerDialog(code){return new Promise(async(resolve,reject)=>{
+function peerDialog(code,ranked){return new Promise(async(resolve,reject)=>{
  const c=ovBox("p2p");document.getElementById("p2p").onclick=null;
  const note=mk("p",TT("Connexion…","Connecting…"),"note"),x=mk("button",t2("cancel"));
  let done=false,taken=false,peers=[];
@@ -1029,7 +1042,8 @@ function peerDialog(code){return new Promise(async(resolve,reject)=>{
    conn.on("open",()=>{clearTimeout(to);ok(g,conn)});
    conn.on("error",()=>{clearTimeout(to);fail(bad)})})};
  const h=new Peer(hid,PEER_OPT());peers.push(h);
- h.on("open",()=>{if(!done)note.textContent=TT("En attente de ton ami avec le code « "+code+" »…","Waiting for your friend with code “"+code+"”…")});
+ if(ranked)setTimeout(()=>{if(!done)fail(bad)},25000);
+ h.on("open",()=>{if(!done)note.textContent=ranked?TT("Connexion à ton adversaire…","Connecting to your opponent…"):TT("En attente de ton ami avec le code « "+code+" »…","Waiting for your friend with code “"+code+"”…")});
  h.on("connection",conn=>{if(taken||done){try{conn.close()}catch(e){}return}taken=true;conn.on("open",()=>ok(h,conn));conn.on("error",()=>{taken=false})});
  h.on("error",e=>{if(done)return;
   if(e&&e.type==="unavailable-id"){peers=peers.filter(p=>p!==h);try{h.destroy()}catch(x){}asGuest()}else fail(bad)})
@@ -1072,6 +1086,86 @@ function p2pDialog(){return new Promise((resolve,reject)=>{
    }catch(e){say(TT("Code invalide.","Invalid code."))}};
   c.append(t,go,out,cp,x)}
  home()})}
+/* ----- classé du site : base Supabase (hors claude.ai) ----- */
+const SB_ON=true,SB_URL="https://frtvfppafolahuualovf.supabase.co";
+const SB_KEY="eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6ImZydHZmcHBhZm9sYWh1dWFsb3ZmIiwicm9sZSI6ImFub24iLCJpYXQiOjE3OTYzNjU3OTMsImV4cCI6MjExMTk0MTc5M30.rtfMxHev_dkm-27UC2MOVLFVTzCIq5MFrmiTW7QOKCo";
+const useSB=()=>SB_ON&&!hasClaude();
+let ACCT=null,SRVP=null;
+try{ACCT=JSON.parse(localStorage.getItem("007acct")||"null")}catch(e){}
+if(!(ACCT&&typeof ACCT.id==="string"&&typeof ACCT.secret==="string"))ACCT=null;
+const cred=()=>({p_id:ACCT.id,p_secret:ACCT.secret});
+const wait=ms=>new Promise(z=>setTimeout(z,ms));
+async function rpc(fn,args,keep){
+ const r=await fetch((window.__T9&&window.__T9.sbUrl||SB_URL)+"/rest/v1/rpc/"+fn,{method:"POST",keepalive:!!keep,headers:{apikey:SB_KEY,Authorization:"Bearer "+SB_KEY,"Content-Type":"application/json"},body:JSON.stringify(args||{})});
+ let j=null;try{j=await r.json()}catch(e){}
+ if(!r.ok){const e=new Error((j&&(j.message||j.hint))||("http "+r.status));e.code=j&&j.code;throw e}
+ return j}
+function applyServerProfile(p){
+ if(!p||typeof p!=="object")return;
+ const hv=ITEMS.reduce((a,x)=>a+x.p*(x.k==="c"?((p.inv&&p.inv[x.id])|0):((p.own||[]).includes(x.id)?1:0)),0);
+ PROF=cleanProf({name:p.name,elo:p.elo,best:p.best,g:p.games,w:p.wins,l:p.losses,st:p.streak,coins:p.coins,sp:hv,inv:p.inv,own:p.own,av:p.avatar,tt:p.title,eq:p.eq,rev:PROF.rev+1});
+ saveLocal();renderProf()}
+async function sbAccount(){
+ if(ACCT)return;
+ const nm=PROF.name||"Agent"+(100+Math.floor(Math.random()*900));
+ const r=await rpc("register_player",{p_name:nm});
+ ACCT={id:r.id,secret:r.secret};try{localStorage.setItem("007acct",JSON.stringify(ACCT))}catch(e){}}
+async function sbEnsure(){
+ await sbAccount();
+ try{applyServerProfile(await rpc("get_profile",cred()))}
+ catch(e){if(!/auth/i.test(e.message)&&e.code!=="28000")throw e;ACCT=null;await sbAccount();applyServerProfile(await rpc("get_profile",cred()))}}
+let pushT=0;
+function sbPushSoon(){clearTimeout(pushT);pushT=setTimeout(async()=>{try{await sbAccount();
+ const body=()=>Object.assign(cred(),{p_name:PROF.name,p_avatar:PROF.av,p_title:PROF.tt,p_eq:PROF.eq});
+ let r;try{r=await rpc("set_profile",body())}catch(e){if(!/auth/i.test(e.message)&&e.code!=="28000")throw e;ACCT=null;await sbAccount();r=await rpc("set_profile",body())}
+ applyServerProfile(r)}catch(e){}},500)}
+async function sbBuy(id){await sbEnsure();applyServerProfile(await rpc("buy_item",Object.assign(cred(),{p_item:id})))}
+function sbReport(mid,won){rpc("report_result",Object.assign(cred(),{p_match:mid,p_won:won}),true).then(r=>applyServerProfile(r&&r.profile)).catch(()=>{})}
+function sbCancel(mid){rpc("cancel_match",Object.assign(cred(),{p_match:mid})).catch(()=>{})}
+async function sbFinish(my,k){
+ const mid=my.srv.match_id;let r=null;
+ try{
+  r=await rpc("report_result",Object.assign(cred(),{p_match:mid,p_won:k===0}));
+  if(S===my&&r.status==="active")toast(t2("pending"));
+  for(let i=0;i<40&&r.status==="active";i++){await wait(2000);r=await rpc("get_match_result",Object.assign(cred(),{p_match:mid}))}
+ }catch(e){if(S===my)toast(t2("sberr"));return}
+ applyServerProfile(r.profile);
+ const w=1700-(Date.now()-(my.overAt||Date.now()));if(w>0)await wait(w);
+ const old=my.srv.elo_me,now=r.profile.elo;
+ const note=r.status==="disputed"?t2("disp"):r.status==="void"?t2("cancelled"):(r.status==="done"&&!r.counted)?t2("nofarm"):r.status==="active"?t2("pending"):"";
+ if(S===my&&!document.getElementById("res"))showResult({d:r.delta|0,coins:r.coins|0,old,now,ot:tierIdx(old),nt:tierIdx(now),note},k===0);
+}
+let SBQ=null;
+function sbQStop(){if(SBQ){clearInterval(SBQ.t);SBQ=null}}
+async function startRankedSB(){
+ if(SBQ)return;
+ try{await sbEnsure();await rpc("queue_join",cred())}catch(e){toast(t2("sberr"));return}
+ const c=ovBox("mm");c.append(mk("h2","🏆 "+t2("searching")));
+ const sp=mk("p","⏳","bigp");sp.id="mmSp";const inf=mk("p","","note");inf.id="mmInfo";
+ const x=mk("button",t2("cancel"));
+ const q=SBQ={t:0,t0:Date.now(),busy:false};
+ x.onclick=()=>{sbQStop();closeOv();rpc("queue_leave",cred()).catch(()=>{})};
+ c.append(sp,inf,x);
+ const tick=async()=>{
+  if(SBQ!==q||q.busy)return;q.busy=true;
+  try{const r=await rpc("queue_poll",cred());
+   if(SBQ!==q)return;
+   if(r.state==="matched"){sbQStop();closeOv();sbConnect(r.match);return}
+   if(r.state==="none"){sbQStop();closeOv();return}
+   const el=Math.floor((Date.now()-q.t0)/1000);
+   inf.textContent=t2("win",{x:r.window||100})+" · "+el+" s"+(el>=20?"\n"+t2("noone"):"");
+   if(el>300){sbQStop();closeOv();rpc("queue_leave",cred()).catch(()=>{})}
+  }catch(e){}finally{q.busy=false}};
+ q.t=setInterval(tick,(window.__T9&&window.__T9.pollMs)||2000);
+}
+async function sbConnect(mt){
+ toast("🏆 "+t2("rkmatch")+" · "+String(mt.opp&&mt.opp.name||"").replace(/[^\p{L}\p{N} _.\-]/gu,"").slice(0,16));
+ let room=null;
+ try{room=await peerDialog("r"+String(mt.match_id).replace(/[^a-z0-9]/gi,""),true)}
+ catch(e){sbCancel(mt.match_id);toast(t2("cancelled"));return}
+ SRVP=mt;
+ if(!await joinMatch("r"+mt.match_id,true,"",undefined,room)){SRVP=null;sbCancel(mt.match_id);toast(t2("nored"))}
+}
 async function joinMatch(name,ranked,code,pairE,pre){
  noCheats();
  let nr=pre||null;
@@ -1079,15 +1173,15 @@ async function joinMatch(name,ranked,code,pairE,pre){
  if(!r||typeof r.join!=="function")return false;
  try{nr=await r.join(name)}catch(e){return false}}
  const decl=ranked?PROF.eq.filter(id=>PROF.inv[id]>0).slice(0,2):[];
- ON={room:nr,rid:name,ranked,pairE,opp:null,mn:1,decl,mypk:null,t:Date.now(),last:Date.now(),code:code||"",subs:[],hb:0};
- const o=ON;
+ ON={room:nr,rid:name,ranked,pairE,srv:SRVP,opp:null,mn:1,decl,mypk:null,t:Date.now(),last:Date.now(),code:code||"",subs:[],hb:0};
+ const o=ON;SRVP=null;
  o.subs.push(nr.on("hi",onHi),nr.on("cm",onCm),nr.on("rv",onRv),nr.on("hb",onHb),nr.on("lv",onLv),nr.on("rs",onRs));
  newMatch("online");
  emitON("hi",myHi());
  o.hb=setInterval(()=>{
   if(ON!==o)return;
   if(!o.opp){emitON("hi",myHi());
-   if(o.ranked&&Date.now()-o.t>10000){const wasR=true;netStop();leaveUi();if(wasR)startRanked();}
+   if(o.ranked&&Date.now()-o.t>(o.srv?15000:10000)){if(o.srv){sbCancel(o.srv.match_id);netStop();leaveUi();toast(t2("cancelled"))}else{netStop();leaveUi();startRanked()}}
    return}
   emitON("hb",{mn:o.mn});netResend();
   guard();
@@ -1134,6 +1228,7 @@ async function matched(code,pe){
 }
 async function startRanked(){
  noCheats();
+ if(useSB())return startRankedSB();
  await ensureDb();
  let r=null;try{r=window.claude&&await claude.use("room")}catch(e){}
  if(!r||typeof r.onPeers!=="function"||typeof r.presence!=="function"||typeof r.peers!=="function"){$("#rkn").textContent=window.__EXT?t2("webonly"):t2("nored");return}
@@ -1178,7 +1273,7 @@ async function leave(){
   const live=ON.opp&&!S.over;
   if(live&&S.ranked){
    if(!await confirmBox(t2("leaveq"),t2("leave"),t2("stay")))return;
-   if(S&&!S.over&&ON){emitON("lv",{mn:ON.mn});const my=S;my.rated=true;try{localStorage.removeItem("007pend")}catch(e){}const r=applyRanked(false,my.opp.elo);toast((r.d>=0?"+":"")+r.d+" Elo")}
+   if(S&&!S.over&&ON){emitON("lv",{mn:ON.mn});const my=S;my.rated=true;try{localStorage.removeItem("007pend")}catch(e){}if(my.srv)sbReport(my.srv.match_id,false);else{const r=applyRanked(false,my.opp.elo);toast((r.d>=0?"+":"")+r.d+" Elo")}}
   }else if(live)emitON("lv",{mn:ON.mn});
  }
  netStop();leaveUi();
@@ -1193,11 +1288,12 @@ $("#again").onclick=async()=>{
   if(ON.ranked){await leave();startRanked();return}
   ON.mn++;emitON("rs",{mn:ON.mn});newMatch("online");return}
  newMatch(S.mode)};
-addEventListener("pagehide",()=>{try{if(ON&&ON.opp&&S&&S.mode==="online"&&!S.over)emitON("lv",{mn:ON.mn});if(MM.on)clrPres()}catch(e){}});
+addEventListener("pagehide",()=>{try{if(S&&S.srv&&S.ranked&&!S.over&&!S.rated&&ACCT)rpc("report_result",Object.assign(cred(),{p_match:S.srv.match_id,p_won:false}),true).catch(()=>{});if(ON&&ON.opp&&S&&S.mode==="online"&&!S.over)emitON("lv",{mn:ON.mn});if(MM.on)clrPres()}catch(e){}});
 (function(){let p=null;try{p=JSON.parse(localStorage.getItem("007pend")||"null")}catch(e){}
  if(p&&Number.isFinite(p.e)){try{localStorage.removeItem("007pend")}catch(e){}applyRanked(false,Math.max(0,Math.min(4000,p.e)));toast(t2("pend"))}
  if(TAMPER)toast(t2("tamper"));saveLocal()})();
 NEWREADY=true;applyNew();
+if(useSB()&&ACCT)sbEnsure().catch(()=>{});
 if(window.__T9)window.__T9.ev=x=>eval(x);
 })();
 </script></body></html>

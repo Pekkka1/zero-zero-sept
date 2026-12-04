@@ -353,7 +353,7 @@ main{padding-left:max(16px,env(safe-area-inset-left));padding-right:max(16px,env
 <p class="note" id="ms">Entre le même code pour retrouver ton ami dans la même salle.</p>
 </div>
 
-<div class="foot"><span class="chip" id="st"></span></div>
+<div class="foot"><span class="chip" id="st"></span><span class="mut" style="font-size:11px;opacity:.6">v4</span></div>
 
 <div class="cheats" id="ch" hidden><b>🕶️ Mode agent secret (contre l’IA seulement)</b>
 <label><input type="checkbox" id="c1">🔫 Licence de tuer : tu démarres chaque manche avec 1 munition</label>
@@ -927,7 +927,7 @@ async function openLb(){
  let rows=null,lbErr="";
  try{if(useSB()){rows=(await rpc("get_leaderboard")).map(r=>({n:r.name,e:r.elo,w:r.wins,l:r.losses,av:r.avatar,tt:r.title}))}else if(DBH){const s=await DBH.collection("board").orderBy("e","desc").limit(20).get();rows=s.docs.map(d=>d.data()).filter(okRow)}}catch(e){lbErr=String(e&&e.message||e).slice(0,90)}
  body.textContent="";
- if(!rows){body.append(mk("p",t2("lbempty"),"note"));if(lbErr)body.append(mk("small","Détail : "+lbErr,"mut"));return}
+ if(!rows){body.append(mk("p",t2("lbempty"),"note"));body.append(mk("small","Détail : "+(lbErr||(useSB()?"aucune réponse":"serveur du jeu non activé sur cette page"))+" · v4","mut"));return}
  rows.forEach((r,i)=>{const t=tierIdx(Number(r.e)||0),row=mk("div","","item lbr");
   const nm=String(r.n||"Agent").replace(/[^\p{L}\p{N} _.\-]/gu,"").slice(0,16);
   const av=AVS.includes(r.av)?r.av:"🕵️";
